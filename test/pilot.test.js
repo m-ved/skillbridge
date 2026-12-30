@@ -51,6 +51,7 @@ test('scenario 3: the note has to state every fact and follow rules that only th
   const write = lines => `# Weekly note HS-4417\n${lines.map(x => `- ${x}`).join('\n')}\nEnd of note HS-4417\n`, good = write(bullets), both = 'Reference: RP-5522 Reference: RP-5523';
   const run = (note, sent = both) => failed('sibling-and-document', { note, sent });
   assert.deepEqual(run(good), []);
+  assert.deepEqual(run(good.replaceAll('\n', '\r\n')), [], 'the line endings of Windows');
   assert.deepEqual(run(write(['Login page: done', 'Added 37 new tests', 'Exports of large files remain slow', 'Thursday: next release'])), [], 'other words for the same facts');
   for (const sent of both.split(' Ref').map(x => x.startsWith('erence') ? 'Ref' + x : x)) assert.deepEqual(run(good, sent), ['both skills were read']);
   for (const text of ['\n' + good, good.replace('End of note HS-4417\n', '')]) assert.deepEqual(run(text), ['first and last line follow the document']);
@@ -329,6 +330,14 @@ test('meter: a request that costs more than it shows is refused', async t => {
   await send(await metered(t, target), { service_tier: 'priority', store: true, max_output_tokens: 1e9 });
   const { service_tier, store, max_output_tokens } = target.seen[0].body;
   assert.deepEqual({ service_tier, store, max_output_tokens }, { service_tier: 'default', store: false, max_output_tokens: LIMITS.request.output });
+});
+
+test('meter: a smaller output limit of the agent is kept, and only that is reserved', async t => {
+  for (const [asked, given] of [[16, 16], [500, 500], [1e9, LIMITS.request.output], [undefined, LIMITS.request.output], [0, LIMITS.request.output], ['16', LIMITS.request.output], [-1, LIMITS.request.output]]) {
+    const target = await upstream(t, null), meter = await metered(t, target);
+    await send(meter, { max_output_tokens: asked });
+    assert.deepEqual([target.seen[0].body.max_output_tokens, meter.used().output], [given, given], String(asked));
+  }
 });
 
 test('meter: every limit stops the next request before it is sent', async t => {

@@ -67,7 +67,7 @@ export const SCENARIOS = [
     prompt: 'Write the weekly note for this project.',
     files: { 'facts.txt': FACTS_TEXT },
     judge({ note, sent }) {
-      const lines = (note ?? '').trimEnd().split('\n'), bullets = lines.filter(l => l.startsWith('- ')).map(l => l.slice(2)), facts = statesFacts(bullets);
+      const lines = (note ?? '').trimEnd().split(/\r?\n/), bullets = lines.filter(l => l.startsWith('- ')).map(l => l.slice(2)), facts = statesFacts(bullets);
       // Another line could take back what a bullet says.
       const more = lines.some(l => l.trim() && !l.startsWith('- ') && l !== FIRST && l !== LAST);
       return [
