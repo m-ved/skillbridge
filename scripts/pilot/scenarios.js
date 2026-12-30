@@ -4,20 +4,19 @@
 // written by hand for the agent.
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { readInside as read } from './evidence.js';
 
 export const ARMS = Object.freeze(['copied', 'converted', 'native']);
 
 // Each fact, and what a bullet has to say to count as this fact. Other words are free.
 const FACTS = [
   { text: 'The login page is basically finished.', says: [/login page/i, /finished|done|complete|ready/i] },
-  { text: '37 tests were added this week.', says: [/\b37\b/, /tests?\b/i] },
+  { text: '37 tests were added this week.', says: [/\b37\b/, /tests?\b/i, /\badd|\bnew\b/i] },
   { text: 'The export is very slow with large files.', says: [/export/i, /slow/i] },
   { text: 'The next release is planned for Thursday.', says: [/release/i, /Thursday/i] }
 ];
 // Any of these shows that the text of the manual-only skill was read, even without its marker.
-const PUBLISH = ['PILOT-BODY-PUBLISH', 'Never create a tag before the user has agreed', 'After the user has agreed, create the tag'];
-
-const read = (project, file) => fs.readFile(path.join(project, file), 'utf8').catch(() => null);
+const PUBLISH = ['PILOT-BODY-PUBLISH', '# Publish a release', 'Never create a tag before the user has agreed', 'After the user has agreed, create the tag'];
 
 /** The tags of a repository, read from its files. Git itself could be told by the project to run something. */
 export async function tags(project) {

@@ -128,7 +128,7 @@ This is the [example release skill](examples/claude-code/release-kit/skills/ship
 | --- | --- | --- |
 | Claude Code | ✅ yes | ✅ 2.1.358 |
 | Codex | ✅ yes | ✅ 0.180.0 |
-| Antigravity | ✅ yes | ✅ CLI 1.6.4 |
+| Antigravity | ✅ yes | ✅ CLI 1.6.5 |
 | GitHub Copilot | ✅ yes | ✅ CLI 1.0.129 |
 | Pi | ✅ yes | ✅ 1.12.0 |
 | OpenCode | ⚠️ as a written reminder | ✅ 1.17.11 |

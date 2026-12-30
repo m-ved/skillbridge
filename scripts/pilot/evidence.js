@@ -10,6 +10,17 @@ const LONGEST = 4_000;
 const shorten = text => text.length > LONGEST ? `${text.slice(0, LONGEST)}… (${text.length} characters)` : text;
 const plain = value => typeof value === 'string' ? value : Array.isArray(value) ? value.map(part => part?.text ?? '').join('') : JSON.stringify(value ?? '');
 
+/**
+ * Read a file that an agent may have written, or null. This runs outside the
+ * isolation, so a link must not lead it to a file that the agent could not read.
+ */
+export async function readInside(folder, file) {
+  try {
+    const place = await fs.realpath(path.join(folder, file));
+    return place.startsWith(await fs.realpath(folder) + path.sep) ? await fs.readFile(place, 'utf8') : null;
+  } catch { return null; }
+}
+
 /** A function that takes the places and secrets of this machine out of a text. */
 export function cleaner({ base, secrets = [], home = os.homedir() }) {
   // The longest first, because one can be part of another.

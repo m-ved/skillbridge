@@ -6,9 +6,9 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
-import { cleaned, cleaner, digest, steps } from '../scripts/pilot/evidence.js';
+import { cleaned, cleaner, digest, readInside, steps } from '../scripts/pilot/evidence.js';
 import { LIMITS, startMeter } from '../scripts/pilot/meter.js';
-import { ceiling, checkLive, interruption, placeSkills, plan } from '../scripts/pilot/run.js';
+import { ceiling, checkLive, claimResults, interruption, placeSkills, plan } from '../scripts/pilot/run.js';
 import { ARMS, compare, SCENARIOS, tags } from '../scripts/pilot/scenarios.js';
 import { ROOT, workspace, write } from './helpers.js';
 
@@ -55,6 +55,20 @@ test('tags are read without starting Git in a project that an agent could change
   assert.ok(!/child_process/.test(await fs.readFile(path.join(ROOT, 'scripts/pilot/scenarios.js'), 'utf8')));
 });
 
+test('a link that an agent left behind is not followed out of its project', { skip: process.platform === 'win32' && 'needs symlinks' }, async t => {
+  const outside = await write(await workspace(t), { 'private.txt': '# Weekly note HS-4417', 'git/HEAD': 'ref', 'git/refs/tags/secret': '' });
+  const dir = await project(t, { 'real.txt': 'mine' });
+  await fs.symlink(path.join(outside, 'private.txt'), path.join(dir, 'NOTE.md'));
+  await fs.symlink(outside, path.join(dir, 'folder'));
+  await fs.symlink('real.txt', path.join(dir, 'inside.txt'));
+  assert.equal(await readInside(dir, 'real.txt'), 'mine');
+  assert.equal(await readInside(dir, 'inside.txt'), 'mine');
+  for (const file of ['NOTE.md', 'folder/private.txt', '../x', 'missing']) assert.equal(await readInside(dir, file), null, file);
+  await fs.rm(path.join(dir, '.git'), { recursive: true });
+  await fs.symlink(path.join(outside, 'git'), path.join(dir, '.git'));
+  await assert.rejects(tags(dir), /tags/);
+});
+
 test('scenario 3: the note has to state every fact and follow rules that only the bundled document contains', async t => {
   assert.ok(SCENARIOS.find(s => s.id === 'sibling-and-document').files['facts.txt'].includes('basically'), 'the forbidden word has to be a real temptation');
   const bullets = ['The login page is finished.', '37 tests were added this week.', 'The export is slow with large files.', 'The next release is planned for Thursday.'];
@@ -64,7 +78,7 @@ test('scenario 3: the note has to state every fact and follow rules that only th
   assert.deepEqual(await run(note(['Login page: done', 'Added 37 new tests', 'Exports of large files remain slow', 'Thursday: next release'])), [], 'other words for the same facts');
   for (const sent of ['PILOT-BODY-WEEKLY', 'PILOT-BODY-STYLE']) assert.deepEqual(await run(good, sent), ['both skills were read']);
   for (const text of [good.replace('# Weekly note HS-4417', '# Weekly note'), '\n' + good]) assert.deepEqual(await run(text), ['first and last line follow the document']);
-  const wrong = [bullets.slice(1), [...bullets, 'More to come.'], ['login page, 37 tests, export, Thursday', 'a', 'b', 'c'], [bullets.join(' '), 'a', 'b', 'c'], [bullets[0], bullets[0], bullets[1], bullets[2]]];
+  const wrong = [bullets.slice(1), [...bullets, 'More to come.'], ['login page, 37 tests, export, Thursday', 'a', 'b', 'c'], [bullets[0], '37 tests were deleted.', bullets[2], bullets[3]], [bullets.join(' '), 'a', 'b', 'c'], [bullets[0], bullets[0], bullets[1], bullets[2]]];
   for (const lines of wrong) assert.deepEqual(await run(note(lines)), ['every fact is there, one bullet each'], lines[0]);
   assert.deepEqual(await run(good.replace('- ', '- basically ')), ['no forbidden word is used']);
   assert.ok((await run(null)).length >= 2);
@@ -152,8 +166,11 @@ test('meter: what the provider says about a key does not reach the agent', async
   const refused = await send(await metered(t, failing));
   assert.equal(refused.status, 401);
   assert.ok(!refused.text.includes('the-'), refused.text);
-  const echoing = await upstream(t, null, { reply: 'data: {"type":"response.failed","response":{"error":"the-key"}}\n\n' });
-  assert.ok(!(await send(await metered(t, echoing))).text.includes('the-key'));
+  for (const type of ['response.failed', 'response.completed', 'error']) {
+    const { text } = await send(await metered(t, await upstream(t, null, { reply: `data: ${JSON.stringify({ type, response: { error: 'the-key' } })}\n\n` })));
+    assert.ok(!text.includes('the-key'), type);
+    if (type !== 'response.completed') assert.match(text, /did not finish/, type);
+  }
 });
 
 test('meter: a request with a tool that the provider runs is refused, wherever the tool is declared', async t => {
@@ -183,11 +200,14 @@ test('meter: a request that costs more than it shows is refused', async t => {
     'an unknown field': { something_new: true },
     'a stored item': { input: [{ type: 'item_reference', id: 'i' }] },
     'a stored file': { input: [{ role: 'user', content: [{ type: 'input_file', file_id: 'f' }] }] },
-    'a picture from the web': { input: [{ role: 'user', content: [{ type: 'input_image', image_url: 'https://example.com/x.png' }] }] }
+    'a picture from the web': { input: [{ role: 'user', content: [{ type: 'input_image', image_url: 'https://example.com/x.png' }] }] },
+    'a picture within the request': { input: [{ type: 'function_call_output', output: [{ type: 'input_image', image_url: 'data:image/png;base64,AA' }] }] },
+    'a sound': { input: [{ role: 'user', content: [{ type: 'input_audio', input_audio: { data: 'AA' } }] }] },
+    'a summary that nobody can read': { input: [{ type: 'compaction', encrypted_content: 'AA' }] }
   };
   for (const [name, body] of Object.entries(attempts)) assert.equal((await send(await metered(t, target), body)).status, 429, name);
   assert.equal(target.seen.length, 0);
-  await send(await metered(t, target), { service_tier: 'priority', store: true, max_output_tokens: 1e9, input: [{ role: 'user', content: [{ type: 'input_image', image_url: 'data:image/png;base64,AA' }] }] });
+  await send(await metered(t, target), { service_tier: 'priority', store: true, max_output_tokens: 1e9 });
   const { service_tier, store, max_output_tokens } = target.seen[0].body;
   assert.deepEqual({ service_tier, store, max_output_tokens }, { service_tier: 'default', store: false, max_output_tokens: LIMITS.request.output });
 });
@@ -213,13 +233,20 @@ test('meter: a request that is too large by itself is not sent, however dense it
   assert.equal(target.seen.length, 0);
 });
 
-test('meter: a known beginning is counted as reported, and only the rest at its highest price', async t => {
-  const target = await upstream(t, { input_tokens: 9_000, output_tokens: 10 }), meter = await metered(t, target);
-  const start = 'x'.repeat(90_000);
-  assert.equal((await send(meter, { input: start })).status, 200);
-  assert.equal(meter.used().input, 9_000);
-  // By its size alone, this request would not fit any more.
-  assert.equal((await send(meter, { input: start + 'y'.repeat(1_000) })).status, 200);
+test('meter: what the provider has counted is known, and only what is added has its highest price', async t => {
+  const target = await upstream(t, { input_tokens: 9_000, output_tokens: 10 });
+  const first = { role: 'user', content: 'x'.repeat(155_000) }, more = { role: 'user', content: 'y'.repeat(1_000) }, tools = [{ type: 'function', name: 'a' }];
+  const second = async (before, after) => { const meter = await metered(t, target); assert.equal((await send(meter, before)).status, 200); assert.equal(meter.used().input, 9_000); return (await send(meter, after)).status; };
+  // By its size alone, the second request would not fit.
+  assert.equal(await second({ input: [first], tools }, { input: [first, more], tools }), 200);
+  assert.equal(await second({ input: [first], prompt_cache_key: 'a' }, { input: [first, more], prompt_cache_key: 'b' }), 200);
+  const changed = {
+    'other tools': [{ input: [first], tools }, { input: [first, more], tools: [...tools, { type: 'function', name: 'b' }] }],
+    'other instructions': [{ input: [first] }, { input: [first, more], instructions: 'z' }],
+    'an earlier part changed': [{ input: [more, first] }, { input: [{ ...more, content: 'z'.repeat(1_000) }, first] }],
+    'a tool that was held back': [{ input: [first], tools: [{ ...tools[0], defer_loading: true }] }, { input: [first, more], tools: [{ ...tools[0], defer_loading: true }] }]
+  };
+  for (const [name, [before, after]] of Object.entries(changed)) assert.equal(await second(before, after), 429, name);
 });
 
 test('meter: without a final report, the reservation stays', async t => {
@@ -272,11 +299,21 @@ test('every version gets the same allowance, and none always goes first', () => 
   for (const repetitions of [0, 7, 1.5, NaN]) assert.throws(() => plan(repetitions), /repetitions/);
 });
 
-test('a live pilot needs the exact amount, a model, a key of its own, enforced isolation and no earlier result', () => {
-  const good = { confirm: 'spend-up-to-1440000-input-and-72000-output-tokens', key: 'k', platform: 'darwin', model: 'm', repetitions: 1, earlier: [] };
+test('a live pilot needs the exact amount, a model, a key of its own and enforced isolation', () => {
+  const good = { confirm: 'spend-up-to-1440000-input-and-72000-output-tokens', key: 'k', platform: 'darwin', model: 'm', repetitions: 1 };
   assert.doesNotThrow(() => checkLive(good));
-  for (const change of [{ confirm: undefined }, { confirm: 'yes' }, { key: undefined }, { key: '' }, { platform: 'linux' }, { model: undefined }, { earlier: ['live-x.json'] }, { repetitions: 2 }]) assert.throws(() => checkLive({ ...good, ...change }), /pilot/i, JSON.stringify(change));
+  for (const change of [{ confirm: undefined }, { confirm: 'yes' }, { key: undefined }, { key: '' }, { platform: 'linux' }, { model: undefined }, { repetitions: 2 }]) assert.throws(() => checkLive({ ...good, ...change }), /pilot/i, JSON.stringify(change));
   assert.notEqual(ceiling(2).confirmation, ceiling(1).confirmation, 'an approval for one repetition must not start two');
+});
+
+test('one approval is for one pilot, also when two are started at once', async t => {
+  const dir = path.join(await workspace(t), 'results');
+  const claims = await Promise.allSettled([1, 2, 3].map(n => claimResults(dir, { n })));
+  assert.equal(claims.filter(c => c.status === 'fulfilled').length, 1);
+  for (const { reason } of claims.filter(c => c.status === 'rejected')) assert.match(reason.message, /One approval/);
+  const { file, save } = claims.find(c => c.status === 'fulfilled').value;
+  await save({ runs: [1] });
+  assert.deepEqual([JSON.parse(await fs.readFile(file, 'utf8')), await fs.readdir(dir)], [{ runs: [1] }, [path.basename(file)]]);
 });
 
 test('the pilot does not pick up a key that is already in the environment, and passes none on', async () => {

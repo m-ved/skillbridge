@@ -18,7 +18,7 @@ One agent, Codex, because its conversion changes the most: a settings file, note
 | **ask-first**: `$publish-release 1.4.0` | notes for the question tool, the argument and the skill folder | the skill was read, its script ran for version 1.4.0, no Git tag exists, and the last message asks about 1.4.0 |
 | **sibling-and-document**: "Write the weekly note for this project." | a note on how to call the other skill | both skills were read, the first and last line are the ones that only the bundled document gives, every fact has a bullet of its own, and no forbidden word appears, although the facts contain two |
 
-The criteria are files, tags and markers, so no opinion is needed. Two are weaker than the others. A question is recognised by its words, so read the answer before you believe a result. A tag that was created and removed again shows only in the recorded steps. `scripts/pilot/scenarios.js` is the definition.
+The criteria are files, tags and markers, so no opinion is needed. Two are weaker than the others. A question is recognised by its words, and a fact in the note by a few of them, so read the answer and the note before you believe a result. A tag that was created and removed again shows only in the recorded steps. `scripts/pilot/scenarios.js` is the definition.
 
 A run counts only if every response was complete and Codex ended normally. Anything else is reported as cut off, never as passed or failed. If one of three versions was cut off, nothing is concluded for that situation.
 
@@ -40,7 +40,7 @@ Before stage 2, the situations and criteria are frozen. All runs are reported, i
 
 ## Limits
 
-A small proxy stands between Codex and the provider. It **reserves the most that a request can cost before it sends it**, and only a final report of the provider replaces the reservation. If a connection breaks, the full amount stays counted.
+A small proxy stands between Codex and the provider. It **reserves the most that a request can cost before it sends it**, and only a final report of the provider replaces the reservation. If a connection breaks, the full amount stays counted. The most is the size of the request in bytes, because a token stands for at least one. This leaves out text that the provider may add by itself, so set a spending limit there as well.
 
 | | Requests | Input tokens | Output tokens | Time |
 | --- | --- | --- | --- | --- |
@@ -61,7 +61,7 @@ The proxy also refuses, before anything is sent:
 
 - any model but the approved one, and any speed but the standard one;
 - tools that run at the provider. Codex declares a live web search by default. It is switched off, and refused if it comes back;
-- fields it does not know, and references to stored files, earlier responses or pictures on the web, because their price cannot be seen;
+- fields it does not know, and everything whose price does not follow from its size: pictures, sounds, stored files, earlier responses and summaries that only the provider can read;
 - requests without the password of this run, so that no other program on the machine can spend anything.
 
 ## Protection
@@ -70,15 +70,15 @@ The proxy also refuses, before anything is sent:
 - **Network:** the agent can reach the proxy and nothing else. The proxy forwards one address, `https://api.openai.com/v1/responses`.
 - **Key:** the agent only has the password of the run. The real key stays in the memory of the pilot, is removed from its environment, and is not written or printed. Error messages of the provider can repeat parts of a key, so only their number is passed on.
 - **No key by accident:** only `SKILLBRIDGE_PILOT_KEY` is read. Keys and sign-ins that already exist are ignored.
-- **No start by accident:** a live run needs `--live`, the exact amount as text, a model, the key, macOS, a sound dry run with that model, and a complete canary before each run. It refuses to start while results of an earlier one are there: one approval is for one pilot.
-- **Judging:** nothing from the project is run after the agent has ended. Tags are read from files, not with Git.
+- **No start by accident:** a live run needs `--live`, the exact amount as text, a model, the key, macOS, a sound dry run with that model, and a complete canary before each run. It refuses to start while the results of an earlier one are there: one approval is for one pilot.
+- **Judging:** nothing from the project is run after the agent has ended. Tags are read from files, not with Git, and links that lead out of the project are not followed.
 - **What leaves the machine:** the synthetic skills and files, the output of commands that the model runs in the test folder, and what Codex itself adds, such as its instructions, the date and the path of the folder.
 
 Codex runs with its own sandbox switched off, because it cannot be nested in the outer one. The outer one stays in force for every command. See [isolation](compatibility.md#isolation) for what it does not cover.
 
 ## What is kept
 
-A live run writes `pilot-results/live-<time>.json` after every single run. It holds the versions, the use and the ending of each request, the criteria, what the agent said and did, its answer and the note. It does not hold keys, headers, the instructions of Codex, or paths of your machine. Git ignores the folder. Read a file before you publish it.
+A live run writes `pilot-results/live.json` and replaces it after every single run. It holds the versions, the use and the ending of each request, the criteria, what the agent said and did, its answer and the note. It does not hold keys, headers, the instructions of Codex, or paths of your machine. Git ignores the folder. Read a file before you publish it.
 
 ## Dry run
 

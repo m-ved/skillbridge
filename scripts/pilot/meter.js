@@ -31,14 +31,12 @@ function foreignTool(tools) {
   return null;
 }
 
-/** Content that is only referred to has a size, and a price, that nobody here can see. */
-function reference(value) {
-  if (Array.isArray(value)) { for (const part of value) { const found = reference(part); if (found) return found; } return null; }
+/** Content whose price does not follow from its size: pictures, sounds, summaries that only the provider can read, and all that is only referred to. */
+function unpriced(value) {
+  if (Array.isArray(value)) { for (const part of value) { const found = unpriced(part); if (found) return found; } return null; }
   if (!value || typeof value !== 'object') return null;
-  if (value.type === 'item_reference') return value.type;
-  for (const name of ['file_id', 'file_url']) if (value[name]) return name;
-  if (typeof value.image_url === 'string' && !value.image_url.startsWith('data:')) return 'image_url';
-  return reference(Object.values(value));
+  if (typeof value.type === 'string' && /^(?:item_reference|input_(?:image|file|audio|video)|computer_screenshot|compaction\w*)$/.test(value.type)) return value.type;
+  return ['file_id', 'file_url', 'file_data', 'image_url'].find(name => value[name]) ?? unpriced(Object.values(value));
 }
 
 /** Why a request must not be sent, whatever the limits say, or null. */
@@ -50,11 +48,27 @@ function objection(body, model) {
   const input = Array.isArray(body.input) ? body.input : [];
   const tool = foreignTool([body, ...input].flatMap(part => part?.tools ?? []));
   if (tool) return `tools: ${tool} would run at the provider`;
-  const referred = reference(input);
-  return referred ? `request: ${referred} refers to something outside the request` : null;
+  const found = unpriced(input);
+  return found ? `request: the price of ${found} cannot be told from its size` : null;
 }
 
-const commonStart = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return i; };
+const size = value => Buffer.byteLength(JSON.stringify(value));
+/** Everything that is charged besides the input. */
+const frame = ({ input, prompt_cache_key, client_metadata, ...rest }) => JSON.stringify(rest);
+
+/**
+ * The most that a request can count as input. A token stands for at least one
+ * byte, so its size is a limit. If a request only adds to an earlier one, that
+ * part has been counted by the provider, except for reasoning, which can be left
+ * out at first. A tool that is held back at first could appear later, so then
+ * only the size counts.
+ */
+function most(body, bytes, before) {
+  if (!before || !Array.isArray(body.input) || !Array.isArray(before.body.input) || frame(body) !== frame(before.body) || /"defer_loading":true/.test(JSON.stringify(body))) return bytes;
+  const known = before.body.input;
+  if (body.input.length < known.length || !known.every((item, i) => JSON.stringify(item) === JSON.stringify(body.input[i]))) return bytes;
+  return Math.min(bytes, before.input + size(body.input.slice(known.length)) + size(known.filter(item => item?.type === 'reasoning')));
+}
 
 /** The last word of the provider on a response: how it ended and what it cost. Reports in between do not count. */
 function finalReport(reply) {
@@ -81,14 +95,6 @@ export async function startMeter({ upstream, key, model, password, total = { req
   let stopped = null, last = Promise.resolve(), before = null;
   const add = (input, output) => { for (const count of [used, total]) { count.input += input; count.output += output; } };
 
-  /**
-   * The most that a request can count as input. A token stands for at least one byte. The part
-   * that was in the request before has been counted by the provider, so it is known better.
-   */
-  function most(bytes) {
-    return before ? Math.min(bytes.length, before.input + bytes.length - commonStart(before.bytes, bytes)) : bytes.length;
-  }
-
   /** The limit that a request would break, or null. */
   function broken(input) {
     if (used.requests + 1 > LIMITS.run.requests) return 'limit: requests per run';
@@ -102,8 +108,9 @@ export async function startMeter({ upstream, key, model, password, total = { req
     if (closing.signal.aborted) return refuse(503, 'The run is over');
     let body = null;
     try { body = JSON.parse(text); } catch { /* Answered below. */ }
-    const bytes = Buffer.from(text), input = most(bytes);
-    stopped ??= objection(body, model) ?? broken(input);
+    stopped ??= objection(body, model);
+    const input = stopped ? 0 : most(body, Buffer.byteLength(text), before);
+    stopped ??= broken(input);
     if (stopped) return refuse(429, 'The pilot stopped: ' + stopped);
     const output = Math.min(LIMITS.request.output, LIMITS.run.output - used.output);
     const entry = { status: null, finished: null, reported: false, input, output };
@@ -128,8 +135,9 @@ export async function startMeter({ upstream, key, model, password, total = { req
     if (usage) {
       add(usage.input - input, usage.output - output);
       Object.assign(entry, usage, { reported: true });
-      before = { bytes, input: usage.input };
+      before = { body, input: usage.input };
     }
+    if (finished !== 'completed' && finished !== 'incomplete') return refuse(502, 'The response did not finish');
     response.writeHead(200, { 'content-type': 'text/event-stream' });
     response.end(reply.replaceAll(key, '[removed]'));
   }

@@ -19,7 +19,7 @@
 | `claude-code` | 2.1.358 | valid | passes | passes | not tested |
 | `codex` | 0.180.0 | valid | passes, with 5 models | passes | not tested |
 | `opencode` | 1.17.11 | valid | passes; manual-only is guard text | passes, but see `$1` below | not tested |
-| `antigravity` | CLI 1.6.4 | valid | passes | passes | not tested |
+| `antigravity` | CLI 1.6.5 | valid | passes | passes | not tested |
 | `gemini-cli` | 0.74.1 | valid | passes, with 3 models; manual-only is guard text | passes | not tested |
 | `github-copilot` | CLI 1.0.129 | valid | passes | passes, but see `$1` below | not tested |
 | `pi` | 1.12.0 | valid | passes | passes | not tested |
@@ -91,7 +91,7 @@ Each of these contradicted the documentation, or was missing from it, and now ha
 - **OpenCode 1.17.11 ignores `disable-model-invocation`.** Its V2 documentation describes the field. The guard text is needed. Gemini CLI ignores it as well.
 - **Codex 0.180.0 never offered `update_plan`**, and says that `request_user_input` works only in Plan mode. Some models offer `request_user_input_async`. `spawn_agent` was missing for gpt-5.5. SkillBridge had taken these names from the source code; it now explains the tool and says "usually `spawn_agent`".
 - **Codex ignores `disable-model-invocation` in `SKILL.md`**, and honours `policy.allow_implicit_invocation: false` in `agents/openai.yaml`.
-- **Antigravity CLI 1.6.4 honours `disable-model-invocation`**, which its documentation does not mention. SkillBridge writes it and keeps the guard text as well. It also has a checklist tool, `update_steps`.
+- **Antigravity CLI 1.6.5 honours `disable-model-invocation`**, which its documentation does not mention. SkillBridge writes it and keeps the guard text as well. It also has a checklist tool, `update_steps`.
 - **Gemini CLI and GitHub Copilot offer `ask_user` only in the terminal interface.** Gemini CLI had `write_todos` for one of four models. Both names are now suggested with a fallback. Gemini CLI has no command to start a skill; the model loads it with `activate_skill`.
 - **Cursor** 3.36.17 reads `user-invocable` and `argument-hint`, which its documentation does not mention. Its documentation address redirected to `docs.grok.com` on 2026-12-29, under the name Grok Build. This project keeps the id `cursor`.
 - **Claude Code** offers `AskUserQuestion` only where someone can answer. `Grep` and `Glob` are absent by default on macOS, Linux and WSL, and the task-list tools depend on the model, so none of these three is written.
