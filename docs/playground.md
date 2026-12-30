@@ -77,9 +77,9 @@ GitHub allows 60 requests an hour to visitors without an account, and one check 
 | `playground/engine/browser/` | Browser versions of the Node.js modules that the compiler imports |
 | `scripts/playground/` | Build, local preview, a driver for Chrome without dependencies, and the comparison over the network |
 
-`test/playground.test.js` runs everywhere. `test/playground-browser.test.js` needs Chrome, Chromium or Edge and Node.js 22, and is skipped without them. `CHROME_PATH` chooses a browser.
+`npm test` runs the tests in a browser last and alone, because some others check how long something takes. `test/playground.test.js` runs everywhere. `test/playground-browser.test.js` needs Chrome, Chromium or Edge and Node.js 22, and is skipped without them. `CHROME_PATH` chooses a browser.
 
-Not tested: Firefox and Safari, screen readers with a person, and Chrome on other systems than macOS.
+CI runs both with Chrome on Linux, macOS and Windows. Not tested: Firefox and Safari, and screen readers with a person.
 
 ## If it is ever published
 
