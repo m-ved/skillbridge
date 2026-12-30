@@ -1,5 +1,7 @@
 # Architecture
 
+![A SKILL.md passes through SkillBridge, which maps tools and settings, adapts references and reports gaps, and becomes exports for nine targets.](assets/skillbridge-flow.svg)
+
 ```text
 local folder ─┐
               ├─> tree ──> skills ──> IR ──> emit(target) ──> files + report

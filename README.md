@@ -4,120 +4,85 @@
 
 **One skill. Many coding agents.**
 
-Convert platform-specific agent skills into portable, reviewable skills — without an AI model, API key or account.
+Move your agent skills between Claude Code, Codex, Cursor and five more,<br>without silently losing what makes them safe.
 
 [![CI](https://github.com/m-ved/skillbridge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/m-ved/skillbridge/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2EA043.svg)](LICENSE)
-[![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-43853D.svg)](https://nodejs.org/)
-[![Release status](https://img.shields.io/badge/status-experimental%20v0.2-E8A23B.svg)](#release-status)
-
-[Quick start](#quick-start) · [How it works](#how-it-works) · [Platforms](#platform-support) · [Evidence](#validated-with-real-agents) · [Contribute](#contribute)
+[![Status: experimental](https://img.shields.io/badge/status-experimental%20v0.2-E8A23B.svg)](#what-is-tested-and-what-is-not)
 
 </div>
 
-![A platform-specific SKILL.md passes through the SkillBridge compiler, producing reviewable exports for Claude Code, Codex, Cursor, OpenCode, Gemini CLI, Antigravity, GitHub Copilot, Pi and Universal.](docs/assets/skillbridge-flow.svg)
-
-SkillBridge is an open-source, local compiler for [Agent Skills](https://agentskills.io/specification). It translates what has an equivalent, explains what does not, and reports every known compatibility gap. Your original skill stays unchanged.
-
-| **9** conversion targets | **1,573** public skills converted | **146** offline agent checks passed |
-| :---: | :---: | :---: |
-| 8 coding agents + Universal | 14,157 generated exports | 7 installed agents checked |
-
-> [!NOTE]
-> **Experimental v0.2:** Discovery and translation have been checked with seven real agents using a local fake model. **Real-model behaviour is not yet tested.** Cursor has a conversion adapter but has not been host-tested.
-
-## Quick start
-
-Requires Node.js 20+ and Git. Install directly from GitHub (SkillBridge is not on npm yet):
+Try it on any skill repository. There is nothing to install, and it changes nothing:
 
 ```bash
-npm install -g git+https://github.com/m-ved/skillbridge.git#main
+npx github:m-ved/skillbridge inspect obra/superpowers/skills
 ```
 
-Convert a local skill or collection:
+## The problem
+
+A **skill** is a `SKILL.md` file that teaches a coding agent a task, such as "review my code" or "publish a release". Many agents read the same file format, so copying a skill from one to another looks like it works.
+
+But each agent has its own settings and tool names, and it usually **ignores what it does not know, without telling you**:
+
+![Copying a deploy skill from Claude Code to Codex loses the setting "only when I ask", so the agent may deploy on its own. Converting it with SkillBridge moves the setting to where Codex looks, so the skill stays hidden until you ask.](docs/assets/copy-vs-convert.svg)
+
+This is not rare. About **1 in 8** of the public skills we looked at (204 of 1,579) use this "only when I ask" setting.
+
+## What SkillBridge does
+
+It rewrites the skill for the agent you choose, and shows you every change:
+
+![Shortened terminal output: SkillBridge converts a skill for Codex, writes the manual-only setting to agents/openai.yaml, and reports what could not be transferred.](docs/assets/terminal-demo.svg)
+
+| In your skill | What happens to it |
+| --- | --- |
+| 🔒 "Only run when I ask" | Kept, in the form the new agent understands. If it has none, you get a warning. |
+| 🛠️ Names of tools | Renamed if the new agent has the same tool. Otherwise a short note explains what to use. |
+| 🔑 Permission to run commands without asking | **Never** passed on. The new agent asks you again. |
+| 🧩 Links to other skills | Checked. You are told if one is missing. |
+| ⚠️ Text that another agent would run as a command | Made harmless. It still reads the same. |
+
+It runs on your computer. **No AI, no account, no API key, no telemetry.**
+
+## Use it in three steps
+
+You need [Node.js](https://nodejs.org/) 20 or later and Git.
+
+**1. Look.** What does this skill need, and how would each agent cope?
 
 ```bash
-skillbridge convert ./my-skill --targets codex,cursor --output ./converted
+npx github:m-ved/skillbridge inspect ./my-skill
 ```
 
-Inspect first, if you want to see exactly what might change:
+**2. Convert.** The result goes to a new folder. Your original is not touched.
 
 ```bash
-skillbridge inspect ./my-skill
-skillbridge diff ./my-skill --target codex
+npx github:m-ved/skillbridge convert ./my-skill --targets codex,cursor
 ```
 
-**Try a real example from this repository:**
+**3. Review and copy.** Read the result, then copy it to your agent's skill folder. This lists the folders:
 
 ```bash
-git clone https://github.com/m-ved/skillbridge.git
-cd skillbridge
-skillbridge convert examples/claude-code/release-kit --targets codex,cursor --output converted
+npx github:m-ved/skillbridge targets
 ```
+
+`./my-skill` can also be a folder with many skills, or a GitHub repository such as `owner/repo/skills`.
 
 <details>
-<summary>Prefer running from source, without a global install?</summary>
+<summary>Install it, so that you can just type <code>skillbridge</code></summary>
 
 ```bash
-git clone https://github.com/m-ved/skillbridge.git
-cd skillbridge
-npm ci
-node src/cli.js --help
+npm install -g git+https://github.com/m-ved/skillbridge.git#v0.2.0
 ```
 
-Use `node src/cli.js` in place of `skillbridge` in the examples.
+SkillBridge is not on npm yet.
 
 </details>
 
-SkillBridge can read GitHub repositories at a ref without checking them out. For a reproducible import, pin the ref to a commit:
-
-```bash
-skillbridge inspect owner/repo/skills@COMMIT_SHA
-```
-
-After conversion, review the changes and use `skillbridge targets` to find the agent's skill directory. SkillBridge never installs skills for you.
-
-## Why SkillBridge?
-
-A shared `SKILL.md` format makes skills easy to copy, but not necessarily portable. Different agents interpret tool names, placeholders and permissions differently.
-
-| When you copy a skill unchanged… | SkillBridge helps by… |
-| --- | --- |
-| Wrong tool names can break workflows | Mapping supported tool names and explaining alternatives |
-| Manual-only settings can be ignored | Preserving native restrictions where supported; warning when only a written guard is possible |
-| Host-specific variables can remain unresolved | Adding guidance for unsupported placeholders and references |
-| Previously harmless text can become executable | Disarming known load-time command syntax during cross-platform conversion |
-
-**Copying a skill moves its files. Converting a skill adapts its instructions.** SkillBridge complements installers such as [`npx skills`](https://github.com/vercel-labs/skills): convert → review → install. [Compare the alternatives](docs/landscape.md).
-
-## How it works
-
-1. **Inspect** the source: identify the platform, settings, tool references, bundled files and dependencies.
-2. **Translate** using platform mappings; keep the author's text wherever possible and add notes for features without direct equivalents.
-3. **Export** a new folder per target, preserving resources and reporting incompatibilities in `conversion-report.json`.
-4. **Review** the changes with `diff` before installing or using any exported skill.
-
-### A concrete example: Claude Code → Codex
-
-Claude Code uses this setting to keep a release skill manual-only:
-
-```yaml
-disable-model-invocation: true
-```
-
-Codex reads the equivalent policy from `agents/openai.yaml` instead:
-
-```yaml
-policy:
-  allow_implicit_invocation: false
-```
-
-SkillBridge generates that policy file, adapts references and refuses to transfer the original tool permission grants. Where no reliable tool equivalent exists, it adds instructions instead of inventing a tool name.
-
 <details>
-<summary><strong>See the actual generated diff</strong> — ship-release skill</summary>
+<summary>See a real conversion, line by line</summary>
 
-From the bundled [Claude Code release kit](examples/claude-code/release-kit/skills/ship-release/SKILL.md):
+This is the [example release skill](examples/claude-code/release-kit/skills/ship-release/SKILL.md) from the picture above. Lines with `-` are removed and lines with `+` are added:
 
 ```diff
 --- ship-release/SKILL.md
@@ -155,79 +120,64 @@ From the bundled [Claude Code release kit](examples/claude-code/release-kit/skil
 
 </details>
 
-## Platform support
+## Which agents?
 
-| Platform | Manual-only settings | Offline host checks |
+| Agent | "Only when I ask" stays in force | Checked in the real agent |
 | --- | --- | --- |
-| Claude Code | Native | ✅ 2.1.358 |
-| Codex | Native policy file | ✅ 0.180.0 |
-| OpenCode | Native in V2; written guard for tested version | ✅ 1.17.11 |
-| Antigravity | Native + written guard | ✅ CLI 1.6.4 |
-| Gemini CLI | Written guard | ✅ 0.74.1 |
-| GitHub Copilot | Native | ✅ CLI 1.0.129 |
-| Pi | Native | ✅ 1.12.0 |
-| Cursor | Native mapping | ⏳ Host checks pending |
-| Agent Skills (universal) | Written guard | — Portable format |
+| Claude Code | ✅ yes | ✅ 2.1.358 |
+| Codex | ✅ yes | ✅ 0.180.0 |
+| Antigravity | ✅ yes | ✅ CLI 1.6.4 |
+| GitHub Copilot | ✅ yes | ✅ CLI 1.0.129 |
+| Pi | ✅ yes | ✅ 1.12.0 |
+| OpenCode | ⚠️ as a written reminder | ✅ 1.17.11 |
+| Gemini CLI | ⚠️ as a written reminder | ✅ 0.74.1 |
+| Cursor | ⏳ set, but not checked | ⏳ not yet |
+| Agent Skills (universal) | ⚠️ as a written reminder | one version for all agents |
 
-All nine targets can also be read as source formats. A written guard is an instruction, **not** an enforced permission boundary. See [compatibility evidence and known limitations](docs/compatibility.md).
+You can convert from any of them to any other. A *written reminder* is a sentence in the skill. The agent can ignore it, so SkillBridge warns you.
 
-## Validated with real agents
+## What is tested, and what is not
 
-SkillBridge distinguishes valid files, skill discovery, translation and actual model behaviour. The offline compatibility harness starts installed agents against a fake local model, records what they would send, and checks skill discovery, tool mappings and known load-time command triggers.
+**Tested:** we started seven real agents, connected them to a stand-in for the AI model, and looked at what they would have sent to it. Did they find the right skills? Did "only when I ask" hold? Did anything run that should not? All **146 checks passed**. We also converted **1,573 of 1,579** public skills and accounted for every edit.
 
-| Evidence | Result |
-| --- | ---: |
-| Offline checks across 7 agent hosts | 146 passed · 0 failed |
-| Public skills converted for all nine targets | 1,573 / 1,579 |
-| Generated files with unexplained edits | 0 / 14,157 |
-| Universal exports accepted by the reference validator | 680 / 680 |
-| CI test cases across Linux, macOS and Windows | 223 (1–4 platform-specific skips) |
+**Not tested yet:** what a real AI model does with a converted skill. "Ready" means that we found no problem, not that the skill will behave the same. That is why this is version 0.2 and called experimental.
 
-[View the full methodology](docs/compatibility.md) · [Reproduce offline host checks](docs/compatibility.md#how-the-check-works) · [Read the planned behaviour pilot](docs/pilot.md)
+[How we tested, with every limit](docs/compatibility.md)
 
-## Commands
+## Questions
+
+**Is this an installer?** No. Tools like [`npx skills`](https://github.com/vercel-labs/skills) copy a skill to the right folder. SkillBridge changes what is *inside*, so that it makes sense there. Use both. [More alternatives](docs/landscape.md)
+
+**Does it run anything from the skill?** Never. It only reads and writes text.
+
+**Is a converted skill safe?** SkillBridge is not a virus scanner. Read a skill before you give it to an agent, converted or not. [Security](SECURITY.md)
+
+**What can it not convert?** Hooks, MCP servers, subagent definitions, and files outside the skill's folder. Hooks inside a skill and links to outside files are reported.
+
+**Can it be wrong?** Yes. It looks for patterns, so it can miss unusual wording and raise false alarms. [Tell us](https://github.com/m-ved/skillbridge/issues/new/choose) when it does.
+
+<details>
+<summary>All commands and options</summary>
 
 | Command | What it does |
 | --- | --- |
-| `skillbridge inspect <source>` | Analyse requirements, dependencies, license and findings |
-| `skillbridge diff <source> --target codex` | Preview changes without writing |
-| `skillbridge convert <source> --targets codex,cursor` | Write converted skills and a report |
-| `skillbridge validate <source>` | Validate against the Agent Skills specification |
-| `skillbridge targets` | List supported targets and their skill directories |
+| `inspect <source>` | Shows what a skill needs, and what every agent makes of it |
+| `diff <source> --target codex` | Shows the changes without writing anything |
+| `convert <source> --targets codex,cursor` | Writes the converted skills and a report |
+| `validate <source>` | Checks a skill against the [Agent Skills](https://agentskills.io/specification) specification |
+| `targets` | Lists the agents and their skill folders |
 
-<details>
-<summary>Advanced options</summary>
-
-- `--targets all` converts to every supported target.
-- `--universal` adds the portable universal target.
-- `--strict` writes nothing when anything needs review.
-- `--dry-run` previews without writing.
-- `--json` prints a machine-readable report.
-- `--help` lists all options.
+`--targets all` converts for every agent. `--strict` writes nothing if anything needs a look, which suits automatic checks. `--dry-run` never writes. `--json` prints a report for programs. `--help` lists the rest.
 
 </details>
 
-## Release status
+## Help out
 
-SkillBridge is currently experimental. It does **not** claim identical behaviour across models or agents. Findings come from pattern matching, which can miss unusual wording and produce false alarms.
+Agents change all the time, and you probably know yours better than we do.
 
-- Real-model behaviour and Cursor host discovery/translation remain untested.
-- Hooks, MCP servers, subagent definitions and commands outside a skill are not converted. Hooks declared in a skill are reported.
-- Files outside a skill's folder are reported, not bundled. Bundled scripts are copied unchanged.
-- SkillBridge is not a malware scanner. Read [SECURITY.md](SECURITY.md) and review every skill before using it.
-
-[Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
-
-## Contribute
-
-Agent tools and settings change quickly. Help make skill portability better by trying your own skills, reporting translation problems or improving a platform adapter.
-
-- [Report a conversion problem or a platform change](https://github.com/m-ved/skillbridge/issues/new/choose)
-- [Read the contributor guide](CONTRIBUTING.md)
-- [Add or improve a platform adapter](docs/adapters.md)
-- [Explore the architecture](docs/architecture.md) and [design decisions](docs/decisions.md)
-
-If SkillBridge saves you from rewriting a skill for another agent, consider starring the repository.
+- 🐛 [Report a skill that converts badly](https://github.com/m-ved/skillbridge/issues/new/choose). It is the most useful thing you can do.
+- 🔧 [Update an agent's file](docs/adapters.md). Each is one small file, mostly a list of names.
+- 🗺️ [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [How it works inside](docs/architecture.md) · [Changelog](CHANGELOG.md)
 
 ## License
 
