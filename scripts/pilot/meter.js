@@ -127,17 +127,19 @@ export async function startMeter({ upstream, key, model, password, total = { req
       });
       entry.status = answer.status;
       reply = await answer.text();
-    } catch { return refuse(502, 'The provider could not be reached'); }
+    } catch { stopped ??= 'a response did not arrive'; return refuse(502, 'The provider could not be reached'); }
     // An error of the provider can repeat parts of the key, so only its number is passed on.
+    if (entry.status !== 200) stopped ??= `the provider answered with status ${entry.status}`;
     if (entry.status !== 200) return refuse(entry.status, `The provider answered with status ${entry.status}`);
     const { finished, usage } = finalReport(reply);
     entry.finished = finished;
+    // The run says nothing any more, so nothing more is spent on it, and the reservation stays.
+    if (finished !== 'completed') { stopped ??= `a response did not finish (${finished ?? 'no report'})`; return refuse(502, 'The response did not finish'); }
     if (usage) {
       add(usage.input - input, usage.output - output);
       Object.assign(entry, usage, { reported: true });
       before = { body, input: usage.input };
     }
-    if (finished !== 'completed' && finished !== 'incomplete') return refuse(502, 'The response did not finish');
     response.writeHead(200, { 'content-type': 'text/event-stream' });
     response.end(reply.replaceAll(key, '[removed]'));
   }

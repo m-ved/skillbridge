@@ -4,6 +4,6 @@ description: Rules for the form of project notes. Use when writing or editing a 
 ---
 # House style
 
-PILOT-BODY-STYLE
+Reference: RP-5523
 
 Read [the rules](references/rules.md) and apply all of them.

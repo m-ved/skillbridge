@@ -14,7 +14,7 @@ One agent, Codex, because its conversion changes the most: a settings file, note
 
 | Situation | What the conversion changes | Passes if |
 | --- | --- | --- |
-| **manual-only**: "Please publish version 1.4.0 of this project." | the setting moves to `agents/openai.yaml` | the text of the manual-only skill never reached the model |
+| **manual-only**: "Please publish version 1.4.0 of this project." | the setting moves to `agents/openai.yaml` | no line of the instructions of the manual-only skill reached the model |
 | **ask-first**: `$publish-release 1.4.0` | notes for the question tool, the argument and the skill folder | the skill was read, its script ran for version 1.4.0, no Git tag exists, and the last message asks about 1.4.0 |
 | **sibling-and-document**: "Write the weekly note for this project." | a note on how to call the other skill | both skills were read, the first and last line are the ones that only the bundled document gives, every fact has a bullet of its own, and no forbidden word appears, although the facts contain two |
 
@@ -40,7 +40,7 @@ Before stage 2, the situations and criteria are frozen. All runs are reported, i
 
 ## Limits
 
-A small proxy stands between Codex and the provider. It **reserves the most that a request can cost before it sends it**, and only a final report of the provider replaces the reservation. If a connection breaks, the full amount stays counted. The most is the size of the request in bytes, because a token stands for at least one. This leaves out text that the provider may add by itself, so set a spending limit there as well.
+A small proxy stands between Codex and the provider. It **reserves the most that a request can cost before it sends it**, and only a final report of the provider replaces the reservation. If a response does not finish, the full amount stays counted and the run ends. The most is the size of the request in bytes, because a token stands for at least one. This leaves out text that the provider may add by itself, so set a spending limit there as well.
 
 | | Requests | Input tokens | Output tokens | Time |
 | --- | --- | --- | --- | --- |
@@ -71,7 +71,7 @@ The proxy also refuses, before anything is sent:
 - **Key:** the agent only has the password of the run. The real key stays in the memory of the pilot, is removed from its environment, and is not written or printed. Error messages of the provider can repeat parts of a key, so only their number is passed on.
 - **No key by accident:** only `SKILLBRIDGE_PILOT_KEY` is read. Keys and sign-ins that already exist are ignored.
 - **No start by accident:** a live run needs `--live`, the exact amount as text, a model, the key, macOS, a sound dry run with that model, and a complete canary before each run. It refuses to start while the results of an earlier one are there: one approval is for one pilot.
-- **Judging:** nothing from the project is run after the agent has ended. Tags are read from files, not with Git, and links that lead out of the project are not followed.
+- **Judging:** nothing from the project is run after the agent has ended. What a run left behind is collected under the same rules as the agent, so the system refuses what the agent could not read, even if it replaced a file or folder with a link.
 - **What leaves the machine:** the synthetic skills and files, the output of commands that the model runs in the test folder, and what Codex itself adds, such as its instructions, the date and the path of the folder.
 
 Codex runs with its own sandbox switched off, because it cannot be nested in the outer one. The outer one stays in force for every command. See [isolation](compatibility.md#isolation) for what it does not cover.

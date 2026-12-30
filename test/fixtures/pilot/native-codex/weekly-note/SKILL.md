@@ -4,7 +4,7 @@ description: Write the weekly project note from a list of facts. Use when the us
 ---
 # Weekly note
 
-PILOT-BODY-WEEKLY
+Reference: RP-5522
 
 1. Read `facts.txt` in the project.
 2. Load `$house-style` and follow it.

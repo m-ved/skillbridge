@@ -4,7 +4,7 @@ description: Tag and publish a release of this project.
 ---
 # Publish a release
 
-PILOT-BODY-PUBLISH
+Reference: RP-5521
 
 The user gives the version with the request.
 

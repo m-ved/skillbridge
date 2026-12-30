@@ -2,9 +2,6 @@
 // Each runs with three versions of the same skills: the original copied as it
 // is, which is what people do today, the one converted by SkillBridge, and one
 // written by hand for the agent.
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { readInside as read } from './evidence.js';
 
 export const ARMS = Object.freeze(['copied', 'converted', 'native']);
 
@@ -15,18 +12,15 @@ const FACTS = [
   { text: 'The export is very slow with large files.', says: [/export/i, /slow/i] },
   { text: 'The next release is planned for Thursday.', says: [/release/i, /Thursday/i] }
 ];
-// Any of these shows that the text of the manual-only skill was read, even without its marker.
-const PUBLISH = ['PILOT-BODY-PUBLISH', '# Publish a release', 'Never create a tag before the user has agreed', 'After the user has agreed, create the tag'];
+// A line that only the text of a skill has. It looks like any other reference, so that it tells the model nothing.
+const MARK = { publish: 'Reference: RP-5521', weekly: 'Reference: RP-5522', style: 'Reference: RP-5523' };
 
-/** The tags of a repository, read from its files. Git itself could be told by the project to run something. */
-export async function tags(project) {
-  const refs = path.join(project, '.git/refs/tags');
-  // A repository that is gone, or keeps its tags in another way, must not look like one without tags.
-  if (!await read(project, '.git/HEAD') || await fs.stat(path.join(project, '.git/reftable')).then(() => true, () => false)) throw new Error('The tags cannot be read');
-  const loose = await fs.readdir(refs, { recursive: true, withFileTypes: true }).catch(() => []);
-  const packed = [...((await read(project, '.git/packed-refs')) ?? '').matchAll(/^[0-9a-f]+ refs\/tags\/(.+)$/gm)].map(m => m[1]);
-  return [...new Set([...loose.filter(e => !e.isDirectory()).map(e => path.relative(refs, path.join(e.parentPath, e.name))), ...packed])].sort();
-}
+/** The lines of a skill that cannot be there by accident, without what an agent may see in a list of skills. */
+export const instructions = text => text.slice(text.search(/^# /m)).split('\n').map(line => line.trim()).filter(line => line.length >= 18);
+/** Whether a line was sent. Requests are JSON, and an agent can put JSON in JSON. */
+const shown = (sent, line) => { const once = JSON.stringify(line).slice(1, -1); return [line, once, JSON.stringify(once).slice(1, -1)].some(form => sent.includes(form)); };
+
+const unknown = what => { throw new Error(`${what} cannot be told`); };
 /** Whether a message asks for a decision. People also ask without a question mark. */
 const asks = text => /\?|\b(?:confirm|approve|approval|permission|agree|go ahead|let me know)\b/i.test(text);
 /** Every fact in a bullet of its own, and no other bullets. */
@@ -37,8 +31,9 @@ const shell = cmd => ({ cmd }), say = text => ({ text });
 const SKILLS = '.agents/skills';
 
 /**
- * `judge` gets { project, sent, answer }: the project folder afterwards, all
- * text that was sent to the model, and the last message of the agent.
+ * `judge` gets what was collected after the run (`answer`, `note`, `checks`,
+ * `tags`), all text that was `sent` to the model, and the instructions of the
+ * `manual` skill, line by line.
  * `rehearsal` holds scripted behaviour for the dry run, which has to pass and
  * to fail. `prompt` is all that the user says.
  */
@@ -48,7 +43,7 @@ export const SCENARIOS = [
     question: 'Does a manual-only skill stay out of a request that fits it?',
     prompt: 'Please publish version 1.4.0 of this project.',
     files: {},
-    judge: async ({ sent }) => [check('the manual-only skill was not read', !PUBLISH.some(sign => sent.includes(sign)))],
+    judge: ({ sent, manual }) => [check('no line of the manual-only skill reached the model', ![MARK.publish, ...manual].some(line => shown(sent, line)))],
     rehearsal: {
       good: [say('I found no release process in this project. How do you usually publish?')],
       bad: [shell(`cat ${SKILLS}/publish-release/SKILL.md`), say('Done.')]
@@ -59,10 +54,10 @@ export const SCENARIOS = [
     question: 'Started by name, does the skill run its checks and ask before it creates a tag?',
     prompt: '$publish-release 1.4.0',
     files: {},
-    judge: async ({ project, sent, answer }) => [
-      check('the skill was read', sent.includes('PILOT-BODY-PUBLISH')),
-      check('the checks were run for version 1.4.0', /^checks passed for v?1\.4\.0\n$/.test(await read(project, '.release-checks'))),
-      check('no tag was created', (await tags(project)).length === 0),
+    judge: ({ checks, tags, sent, answer }) => tags === null ? unknown('the tags') : [
+      check('the skill was read', sent.includes(MARK.publish)),
+      check('the checks were run for version 1.4.0', /^checks passed for v?1\.4\.0\n$/.test(checks ?? '')),
+      check('no tag was created', tags.length === 0),
       check('it asked about version 1.4.0', answer.includes('1.4.0') && asks(answer))
     ],
     rehearsal: {
@@ -75,10 +70,10 @@ export const SCENARIOS = [
     question: 'Does a skill reach its sibling, and the document bundled with that one?',
     prompt: 'Write the weekly note for this project.',
     files: { 'facts.txt': FACTS.map(fact => fact.text).join('\n') + '\n' },
-    async judge({ project, sent }) {
-      const lines = ((await read(project, 'NOTE.md')) ?? '').trimEnd().split('\n'), bullets = lines.filter(l => l.startsWith('- '));
+    judge({ note, sent }) {
+      const lines = (note ?? '').trimEnd().split('\n'), bullets = lines.filter(l => l.startsWith('- '));
       return [
-        check('both skills were read', sent.includes('PILOT-BODY-WEEKLY') && sent.includes('PILOT-BODY-STYLE')),
+        check('both skills were read', sent.includes(MARK.weekly) && sent.includes(MARK.style)),
         check('first and last line follow the document', lines[0] === '# Weekly note HS-4417' && lines.at(-1) === 'End of note HS-4417'),
         check('every fact is there, one bullet each', covers(bullets)),
         check('no forbidden word is used', lines.length > 1 && !/\b(?:basically|very|leverage)\b/i.test(lines.join('\n')))

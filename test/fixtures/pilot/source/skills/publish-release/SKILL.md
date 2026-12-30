@@ -6,7 +6,7 @@ disable-model-invocation: true
 ---
 # Publish a release
 
-PILOT-BODY-PUBLISH
+Reference: RP-5521
 
 Version: $ARGUMENTS
 

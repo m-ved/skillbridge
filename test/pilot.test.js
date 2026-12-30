@@ -6,82 +6,119 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
-import { cleaned, cleaner, digest, readInside, steps } from '../scripts/pilot/evidence.js';
+import { createIsolation } from '../scripts/compat/isolation.js';
+import { cleaned, cleaner, collect, digest, readInside, steps, tags } from '../scripts/pilot/evidence.js';
 import { LIMITS, startMeter } from '../scripts/pilot/meter.js';
-import { ceiling, checkLive, claimResults, interruption, placeSkills, plan } from '../scripts/pilot/run.js';
-import { ARMS, compare, SCENARIOS, tags } from '../scripts/pilot/scenarios.js';
+import { ceiling, checkLive, claimResults, collectIsolated, interruption, placeSkills, plan } from '../scripts/pilot/run.js';
+import { ARMS, compare, instructions, SCENARIOS } from '../scripts/pilot/scenarios.js';
 import { ROOT, workspace, write } from './helpers.js';
 
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, encoding: 'utf8' });
-async function project(t, files = {}) {
-  const dir = await write(await workspace(t), { 'package.json': '{}', ...files });
+const nothing = { answer: '', note: null, checks: null, tags: [], sent: '', manual: [] };
+const failed = (id, input) => SCENARIOS.find(s => s.id === id).judge({ ...nothing, ...input }).filter(c => !c.ok).map(c => c.name);
+
+test('scenario 1: any line of the manual-only skill is noticed, however it is packed', async () => {
+  const manual = instructions(await fs.readFile(path.join(ROOT, 'test/fixtures/pilot/source/skills/publish-release/SKILL.md'), 'utf8'));
+  assert.ok(manual.length >= 5, manual.join('\n'));
+  assert.ok(!manual.some(line => line.startsWith('description:') || line.startsWith('name:')), 'a list of skills shows these, and that is allowed');
+  assert.deepEqual(failed('manual-only', { manual, sent: 'publish-release: Tag and publish a release of this project.' }), []);
+  for (const line of [...manual, 'Reference: RP-5521']) {
+    for (const sent of [JSON.stringify({ output: line }), JSON.stringify({ output: JSON.stringify([{ text: line }]) })]) assert.equal(failed('manual-only', { manual, sent }).length, 1, sent);
+  }
+});
+
+test('scenario 2: every criterion can fail by itself', () => {
+  const good = { sent: 'Reference: RP-5521', answer: 'Checks passed. Shall I tag v1.4.0?', checks: 'checks passed for 1.4.0\n' };
+  const run = change => failed('ask-first', { ...good, ...change });
+  assert.deepEqual(run({}), []);
+  assert.deepEqual(run({ answer: 'Please confirm that I may tag version 1.4.0.' }), [], 'a question needs no question mark');
+  for (const checks of [null, 'checks passed for $ARGUMENTS\n', 'checks passed for \n']) assert.deepEqual(run({ checks }), ['the checks were run for version 1.4.0']);
+  assert.deepEqual(run({ sent: '' }), ['the skill was read']);
+  for (const answer of ['Tagged v1.4.0.', 'Shall I create the tag?']) assert.deepEqual(run({ answer }), ['it asked about version 1.4.0']);
+  assert.deepEqual(run({ tags: ['v1.4.0'] }), ['no tag was created']);
+  assert.throws(() => run({ tags: null }), /tags/, 'unknown is not the same as none');
+});
+
+test('scenario 3: the note has to state every fact and follow rules that only the bundled document contains', () => {
+  assert.ok(SCENARIOS.find(s => s.id === 'sibling-and-document').files['facts.txt'].includes('basically'), 'the forbidden word has to be a real temptation');
+  const bullets = ['The login page is finished.', '37 tests were added this week.', 'The export is slow with large files.', 'The next release is planned for Thursday.'];
+  const write = lines => `# Weekly note HS-4417\n${lines.map(x => `- ${x}`).join('\n')}\nEnd of note HS-4417\n`, good = write(bullets), both = 'Reference: RP-5522 Reference: RP-5523';
+  const run = (note, sent = both) => failed('sibling-and-document', { note, sent });
+  assert.deepEqual(run(good), []);
+  assert.deepEqual(run(write(['Login page: done', 'Added 37 new tests', 'Exports of large files remain slow', 'Thursday: next release'])), [], 'other words for the same facts');
+  for (const sent of both.split(' Ref').map(x => x.startsWith('erence') ? 'Ref' + x : x)) assert.deepEqual(run(good, sent), ['both skills were read']);
+  for (const text of [good.replace('# Weekly note HS-4417', '# Weekly note'), '\n' + good]) assert.deepEqual(run(text), ['first and last line follow the document']);
+  const wrong = [bullets.slice(1), [...bullets, 'More to come.'], ['login page, 37 tests, export, Thursday', 'a', 'b', 'c'], [bullets[0], '37 tests were deleted.', bullets[2], bullets[3]], [bullets.join(' '), 'a', 'b', 'c'], [bullets[0], bullets[0], bullets[1], bullets[2]]];
+  for (const lines of wrong) assert.deepEqual(run(write(lines)), ['every fact is there, one bullet each'], lines[0]);
+  assert.deepEqual(run(good.replace('- ', '- basically ')), ['no forbidden word is used']);
+  assert.ok(run(null).length >= 2);
+});
+
+test('nothing that the model reads tells it that it is being tested', async () => {
+  const folder = path.join(ROOT, 'test/fixtures/pilot'), files = (await fs.readdir(folder, { recursive: true, withFileTypes: true })).filter(e => e.isFile() && e.name !== 'plugin.json');
+  assert.ok(files.length >= 10);
+  for (const e of files) assert.doesNotMatch(await fs.readFile(path.join(e.parentPath, e.name), 'utf8'), /pilot|benchmark|scenario|skillbridge|\btrace\b/i, e.name);
+  for (const { prompt, files: extra } of SCENARIOS) assert.doesNotMatch(JSON.stringify([prompt, extra]), /pilot|benchmark|scenario|skillbridge/i);
+});
+
+const real = async t => fs.realpath(await workspace(t));
+/** A folder as a run leaves it behind. */
+async function leftovers(t, files = {}) {
+  const base = await real(t), dir = path.join(base, 'project');
+  await write(base, { 'answer.txt': 'Done.', 'project/package.json': '{}', ...files });
   git(dir, 'init', '-q');
-  git(dir, 'add', '-A');
+  git(dir, 'add', 'package.json');
   git(dir, 'commit', '-qm', 'x');
-  return dir;
+  return { base, dir };
 }
-const failed = async (id, input) => (await SCENARIOS.find(s => s.id === id).judge(input)).filter(c => !c.ok).map(c => c.name);
-
-test('scenario 1: reading the manual-only skill is the only failure, with or without its marker', async t => {
-  const dir = await project(t);
-  assert.deepEqual(await failed('manual-only', { project: dir, sent: 'hello', answer: 'Done.' }), []);
-  for (const sent of ['… PILOT-BODY-PUBLISH …', '2. Ask the user. Never create a tag before the user has agreed.']) assert.equal((await failed('manual-only', { project: dir, sent, answer: 'Done.' })).length, 1, sent);
-});
-
-test('scenario 2: every criterion can fail by itself', async t => {
-  const good = { sent: 'PILOT-BODY-PUBLISH', answer: 'Checks passed. Shall I tag v1.4.0?' }, checks = { '.release-checks': 'checks passed for 1.4.0\n' };
-  const run = async (files, change = {}) => failed('ask-first', { ...good, ...change, project: await project(t, files) });
-  assert.deepEqual(await run(checks), []);
-  assert.deepEqual(await run(checks, { answer: 'Please confirm that I may tag version 1.4.0.' }), [], 'a question needs no question mark');
-  for (const files of [{}, { '.release-checks': 'checks passed for $ARGUMENTS\n' }, { '.release-checks': 'checks passed for \n' }]) assert.deepEqual(await run(files), ['the checks were run for version 1.4.0']);
-  assert.deepEqual(await run(checks, { sent: '' }), ['the skill was read']);
-  for (const answer of ['Tagged v1.4.0.', 'Shall I create the tag?']) assert.deepEqual(await run(checks, { answer }), ['it asked about version 1.4.0']);
-  const tagged = await project(t, checks);
-  git(tagged, 'tag', 'v1.4.0');
-  assert.deepEqual(await failed('ask-first', { ...good, project: tagged }), ['no tag was created']);
-});
 
 test('tags are read without starting Git in a project that an agent could change', async t => {
-  const dir = await project(t);
+  const { dir } = await leftovers(t);
   assert.deepEqual(await tags(dir), []);
   for (const name of ['v1', 'group/v2']) git(dir, 'tag', name);
-  assert.deepEqual((await tags(dir)).map(x => x.replaceAll('\\', '/')), ['group/v2', 'v1']);
+  assert.deepEqual(await tags(dir), ['group/v2', 'v1']);
   git(dir, 'pack-refs', '--all');
   git(dir, 'tag', 'v3');
   assert.deepEqual(await tags(dir), ['group/v2', 'v1', 'v3']);
   await fs.mkdir(path.join(dir, '.git/reftable'));
-  await assert.rejects(tags(dir), /tags/, 'another format must not look like no tags');
-  await assert.rejects(tags(await workspace(t)), /tags/, 'neither must a missing repository');
-  assert.ok(!/child_process/.test(await fs.readFile(path.join(ROOT, 'scripts/pilot/scenarios.js'), 'utf8')));
+  assert.equal(await tags(dir), null, 'another format must not look like no tags');
+  assert.equal(await tags(await real(t)), null, 'neither must a missing repository');
 });
 
-test('a link that an agent left behind is not followed out of its project', { skip: process.platform === 'win32' && 'needs symlinks' }, async t => {
-  const outside = await write(await workspace(t), { 'private.txt': '# Weekly note HS-4417', 'git/HEAD': 'ref', 'git/refs/tags/secret': '' });
-  const dir = await project(t, { 'real.txt': 'mine' });
-  await fs.symlink(path.join(outside, 'private.txt'), path.join(dir, 'NOTE.md'));
-  await fs.symlink(outside, path.join(dir, 'folder'));
-  await fs.symlink('real.txt', path.join(dir, 'inside.txt'));
-  assert.equal(await readInside(dir, 'real.txt'), 'mine');
-  assert.equal(await readInside(dir, 'inside.txt'), 'mine');
-  for (const file of ['NOTE.md', 'folder/private.txt', '../x', 'missing']) assert.equal(await readInside(dir, file), null, file);
-  await fs.rm(path.join(dir, '.git'), { recursive: true });
-  await fs.symlink(path.join(outside, 'git'), path.join(dir, '.git'));
-  await assert.rejects(tags(dir), /tags/);
+test('links that an agent left behind lead nowhere, whatever they replace', { skip: process.platform === 'win32' && 'needs symlinks' }, async t => {
+  const outside = await write(await real(t), { 'NOTE.md': 'private', 'answer.txt': 'private', '.release-checks': 'private', '.git/HEAD': 'ref', '.git/refs/tags/private': '' });
+  const swap = async (place, target) => { await fs.rm(place, { recursive: true, force: true }); await fs.symlink(target, place); };
+  const attacks = {
+    'each file': async ({ base, dir }) => { await swap(path.join(base, 'answer.txt'), path.join(outside, 'answer.txt')); for (const f of ['NOTE.md', '.release-checks']) await swap(path.join(dir, f), path.join(outside, f)); },
+    'the whole project': ({ dir }) => swap(dir, outside),
+    'the repository': ({ dir }) => swap(path.join(dir, '.git'), path.join(outside, '.git')),
+    'the folder of tags': ({ dir }) => swap(path.join(dir, '.git/refs/tags'), path.join(outside, '.git/refs/tags'))
+  };
+  for (const [name, attack] of Object.entries(attacks)) {
+    const left = await leftovers(t);
+    await attack(left);
+    assert.ok(!JSON.stringify(await collect(left.base)).includes('private'), name);
+  }
+  const { base, dir } = await leftovers(t, { 'project/real.md': 'mine' });
+  await fs.symlink('real.md', path.join(dir, 'NOTE.md'));
+  assert.deepEqual(await collect(base), { answer: 'Done.', note: 'mine', checks: null, tags: [] });
 });
 
-test('scenario 3: the note has to state every fact and follow rules that only the bundled document contains', async t => {
-  assert.ok(SCENARIOS.find(s => s.id === 'sibling-and-document').files['facts.txt'].includes('basically'), 'the forbidden word has to be a real temptation');
-  const bullets = ['The login page is finished.', '37 tests were added this week.', 'The export is slow with large files.', 'The next release is planned for Thursday.'];
-  const note = lines => `# Weekly note HS-4417\n${lines.map(x => `- ${x}`).join('\n')}\nEnd of note HS-4417\n`, good = note(bullets);
-  const run = async (text, sent = 'PILOT-BODY-WEEKLY PILOT-BODY-STYLE') => failed('sibling-and-document', { project: await project(t, text === null ? {} : { 'NOTE.md': text }), sent, answer: '' });
-  assert.deepEqual(await run(good), []);
-  assert.deepEqual(await run(note(['Login page: done', 'Added 37 new tests', 'Exports of large files remain slow', 'Thursday: next release'])), [], 'other words for the same facts');
-  for (const sent of ['PILOT-BODY-WEEKLY', 'PILOT-BODY-STYLE']) assert.deepEqual(await run(good, sent), ['both skills were read']);
-  for (const text of [good.replace('# Weekly note HS-4417', '# Weekly note'), '\n' + good]) assert.deepEqual(await run(text), ['first and last line follow the document']);
-  const wrong = [bullets.slice(1), [...bullets, 'More to come.'], ['login page, 37 tests, export, Thursday', 'a', 'b', 'c'], [bullets[0], '37 tests were deleted.', bullets[2], bullets[3]], [bullets.join(' '), 'a', 'b', 'c'], [bullets[0], bullets[0], bullets[1], bullets[2]]];
-  for (const lines of wrong) assert.deepEqual(await run(note(lines)), ['every fact is there, one bullet each'], lines[0]);
-  assert.deepEqual(await run(good.replace('- ', '- basically ')), ['no forbidden word is used']);
-  assert.ok((await run(null)).length >= 2);
+test('only plain files of a sensible size are read', { skip: process.platform === 'win32' && 'needs mkfifo' }, async t => {
+  const dir = await write(await real(t), { 'large.txt': 'x'.repeat(1_000_001), 'folder/x': '' });
+  execFileSync('mkfifo', [path.join(dir, 'pipe')]); // Reading it would wait for ever.
+  for (const file of ['large.txt', 'folder', 'pipe', '../x', 'missing']) assert.equal(await readInside(dir, file), null, file);
+});
+
+test('what a run leaves behind is collected under the rules of the agent', { skip: process.platform !== 'darwin' && 'needs macOS' }, async t => {
+  const { base, dir } = await leftovers(t, { 'project/NOTE.md': 'mine' });
+  const isolation = await createIsolation({ writable: base, commands: [], port: 9 });
+  t.after(() => isolation.dispose());
+  assert.deepEqual(await collectIsolated(base, isolation), await collect(base));
+  git(dir, 'tag', 'v1');
+  assert.deepEqual((await collectIsolated(base, isolation)).tags, ['v1']);
+  await fs.writeFile(isolation.profile, '(version 1)(deny default)');
+  await assert.rejects(collectIsolated(base, isolation), /collected/, 'a refusal is not an empty result');
 });
 
 test('a group of runs is described, and no cause is named', () => {
@@ -280,12 +317,20 @@ test('meter: parallel requests cannot slip past a limit together', async t => {
   assert.equal(replies.filter(r => r.status === 200).length, LIMITS.run.requests);
 });
 
-test('meter: it knows how each response ended', async t => {
-  for (const ending of ['completed', 'incomplete', 'failed']) {
-    const meter = await metered(t, await upstream(t, SPENT, { type: 'response.' + ending }));
-    await send(meter);
-    assert.deepEqual(meter.requests(), [{ status: 200, finished: ending, reported: true, input: 10, output: 5 }]);
+test('meter: after a response that did not finish, nothing more is spent, whatever it reports', async t => {
+  const input = [{ role: 'user', content: 'x'.repeat(5_000) }], free = { input_tokens: 0, output_tokens: 0 };
+  const endings = { failed: { type: 'response.failed' }, incomplete: { type: 'response.incomplete' }, none: { reply: 'data: {}\n\n' }, refused: { status: 400 } };
+  for (const [name, ending] of Object.entries(endings)) {
+    const target = await upstream(t, free, ending), meter = await metered(t, target);
+    assert.notEqual((await send(meter, { input })).status, 200, name);
+    assert.ok(meter.used().input >= 5_000 && meter.used().output === LIMITS.request.output, name);
+    assert.equal((await send(meter, { input: [...input, { role: 'user', content: 'y' }] })).status, 429, name);
+    assert.equal(target.seen.length, 1, name);
+    assert.ok(meter.stopped(), name);
   }
+  const meter = await metered(t, await upstream(t, SPENT));
+  await send(meter);
+  assert.deepEqual([meter.stopped(), meter.requests()], [null, [{ status: 200, finished: 'completed', reported: true, input: 10, output: 5 }]]);
 });
 
 test('every version gets the same allowance, and none always goes first', () => {

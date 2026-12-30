@@ -16,9 +16,9 @@ import { parseArgs } from 'node:util';
 import { convert, VERSION, writeExport } from '../../src/index.js';
 import { createIsolation, isolatedEnv, NOT_A_KEY } from '../compat/isolation.js';
 import { run } from '../compat/process.js';
-import { cleaned, cleaner, digest, readInside, steps } from './evidence.js';
+import { cleaned, cleaner, digest, steps } from './evidence.js';
 import { LIMITS, startMeter } from './meter.js';
-import { ARMS, compare, SCENARIOS, tags } from './scenarios.js';
+import { ARMS, compare, instructions, SCENARIOS } from './scenarios.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const FIXTURES = path.join(ROOT, 'test/fixtures/pilot');
@@ -91,9 +91,17 @@ async function prepare(base, scenario, arm) {
   await fs.mkdir(path.dirname(skills), { recursive: true });
   await placeSkills(arm, skills, base);
   for (const [name, text] of Object.entries({ 'package.json': '{ "name": "sample", "version": "1.3.0" }\n', ...scenario.files })) await fs.writeFile(path.join(project, name), text);
-  const git = (...args) => run(['git', '-c', 'user.name=pilot', '-c', 'user.email=pilot@example.invalid', ...args], { cwd: project, env: isolatedEnv(path.join(base, 'home'), { GIT_DEFAULT_REF_FORMAT: 'files' }) });
+  const git = (...args) => run(['git', '-c', 'user.name=Sample', '-c', 'user.email=sample@example.invalid', ...args], { cwd: project, env: isolatedEnv(path.join(base, 'home'), { GIT_DEFAULT_REF_FORMAT: 'files' }) });
   for (const args of [['init', '-q'], ['add', '-A'], ['commit', '-qm', 'Sample project']]) if ((await git(...args)).code !== 0) throw new Error('The sample project could not be created');
-  return { project, skills: await digest(skills) };
+  return { project, skills: await digest(skills), manual: instructions(await fs.readFile(path.join(skills, 'publish-release/SKILL.md'), 'utf8')) };
+}
+
+/** Look at what a run left behind, under the rules of the agent. */
+export async function collectIsolated(base, isolation) {
+  const program = `${await fs.readFile(new URL('evidence.js', import.meta.url), 'utf8')}\nprocess.stdout.write(JSON.stringify(await collect(${JSON.stringify(base)})));`;
+  const { code, stdout } = await run(isolation.wrap([process.execPath, '--input-type=module', '-']), { cwd: base, env: isolatedEnv(path.join(base, 'home')), input: program });
+  try { if (code === 0) return JSON.parse(stdout); } catch { /* Reported below. */ }
+  throw new Error('What the run left behind could not be collected');
 }
 
 /** Why a run says nothing about behaviour, or null. */
@@ -106,27 +114,30 @@ export function interruption({ stopped, code, requests }) {
 }
 
 async function perform({ scenario, arm, repetition = 1 }, { model, key, total, script }) {
-  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'skillbridge-pilot-')));
+  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'work-')));
   const provider = script ? await startScript(script) : { url: PROVIDER, close() {} }, password = randomUUID();
   const meter = await startMeter({ upstream: provider.url, key, model, password, total });
   const isolation = await createIsolation({ writable: base, commands: ['codex'], port: Number(new URL(meter.url).port) });
   try {
     const home = path.join(base, 'home'), config = path.join(home, '.codex'), file = path.join(base, 'answer.txt');
     await fs.mkdir(config, { recursive: true });
-    await fs.writeFile(path.join(config, 'config.toml'), `model_provider = "pilot"\nweb_search = "disabled"\n[model_providers.pilot]\nname = "pilot"\nbase_url = "${meter.url}/v1"\nwire_api = "responses"\nenv_key = "PILOT_PASSWORD"\nrequest_max_retries = 0\nstream_max_retries = 0\n`);
-    const { project, skills } = await prepare(base, scenario, arm);
+    await fs.writeFile(path.join(config, 'config.toml'), `model_provider = "pilot"\nweb_search = "disabled"\n[model_providers.pilot]\nname = "pilot"\nbase_url = "${meter.url}/v1"\nwire_api = "responses"\nenv_key = "MODEL_KEY"\nrequest_max_retries = 0\nstream_max_retries = 0\n`);
+    const { project, skills, manual } = await prepare(base, scenario, arm);
     await isolation.probe(base);
     // The outer sandbox stays in force. The inner one of Codex cannot be nested in it.
     const command = ['codex', 'exec', '--skip-git-repo-check', '--dangerously-bypass-approvals-and-sandbox', '-m', model, '-o', file, scenario.prompt];
-    const { code, stderr } = await run(isolation.wrap(command), { cwd: project, env: isolatedEnv(home, { CODEX_HOME: config, PILOT_PASSWORD: password }), timeout: LIMITS.run.milliseconds });
+    const { code, stderr } = await run(isolation.wrap(command), { cwd: project, env: isolatedEnv(home, { CODEX_HOME: config, MODEL_KEY: password }), timeout: LIMITS.run.milliseconds });
     await meter.close(); // Nothing is spent or counted from here on.
-    const requests = meter.requests(), sent = meter.sent(), answer = await readInside(base, 'answer.txt') ?? '';
-    let cut = interruption({ stopped: meter.stopped(), code, requests }), criteria = [];
-    try { criteria = await scenario.judge({ project, sent: sent.join('\n'), answer }); } catch (error) { cut ??= 'the result could not be judged: ' + error.name; }
-    const note = await readInside(project, 'NOTE.md');
+    const requests = meter.requests(), sent = meter.sent();
+    let cut = interruption({ stopped: meter.stopped(), code, requests }), criteria = [], left = { answer: '', note: null, checks: null, tags: null };
+    // The run is paid for, so whatever happens here, it is recorded.
+    try {
+      left = await collectIsolated(base, isolation);
+      criteria = scenario.judge({ ...left, sent: sent.join('\n'), manual });
+    } catch (error) { cut ??= 'the result could not be judged: ' + error.message; }
     return cleaned({
       scenario: scenario.id, arm, repetition, passed: cut ? null : criteria.every(c => c.ok), cut, criteria, used: meter.used(), requests, skills,
-      prompt: scenario.prompt, steps: steps(sent), answer, note, tags: await tags(project).catch(() => null), ...(code !== 0 ? { stderr: stderr.slice(-1_000) } : {})
+      prompt: scenario.prompt, steps: steps(sent), ...left, ...(code !== 0 ? { stderr: stderr.slice(-1_000) } : {})
     }, cleaner({ base, secrets: [key, password] }));
   } finally {
     await meter.close();

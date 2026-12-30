@@ -10,15 +10,40 @@ const LONGEST = 4_000;
 const shorten = text => text.length > LONGEST ? `${text.slice(0, LONGEST)}… (${text.length} characters)` : text;
 const plain = value => typeof value === 'string' ? value : Array.isArray(value) ? value.map(part => part?.text ?? '').join('') : JSON.stringify(value ?? '');
 
+const LARGEST = 1_000_000;
+
 /**
- * Read a file that an agent may have written, or null. This runs outside the
- * isolation, so a link must not lead it to a file that the agent could not read.
+ * Read a file that an agent may have written, or null. `folder` is the real
+ * path from before the agent started: if the agent has replaced the folder
+ * itself with a link, everything in it is outside.
  */
 export async function readInside(folder, file) {
   try {
-    const place = await fs.realpath(path.join(folder, file));
-    return place.startsWith(await fs.realpath(folder) + path.sep) ? await fs.readFile(place, 'utf8') : null;
+    const place = await fs.realpath(path.join(folder, file)), info = await fs.stat(place);
+    return place.startsWith(folder + path.sep) && info.isFile() && info.size <= LARGEST ? await fs.readFile(place, 'utf8') : null;
   } catch { return null; }
+}
+
+/** The tags of a repository, or null if they cannot be told. Read from files, because Git could be told by the project to run something. */
+export async function tags(project) {
+  const git = path.join(project, '.git'), refs = path.join(git, 'refs/tags');
+  // A repository that is gone, was replaced, or keeps its tags in another way must not look like one without tags.
+  if (await readInside(project, '.git/HEAD') === null || await fs.lstat(path.join(git, 'reftable')).then(() => true, () => false)) return null;
+  const place = await fs.realpath(refs).catch(() => refs);
+  if (place !== refs) return null;
+  const loose = await fs.readdir(refs, { recursive: true, withFileTypes: true }).catch(() => []);
+  const packed = [...((await readInside(project, '.git/packed-refs')) ?? '').matchAll(/^[0-9a-f]+ refs\/tags\/(.+)$/gm)].map(m => m[1]);
+  return [...new Set([...loose.filter(e => !e.isDirectory()).map(e => path.relative(refs, path.join(e.parentPath, e.name)).replaceAll('\\', '/')), ...packed])].sort();
+}
+
+/**
+ * Everything that is looked at after a run. The pilot starts this file once more
+ * under the rules of the agent, so that the system refuses what the agent could
+ * not read, whatever it left behind. For that, it must not import other files.
+ */
+export async function collect(base) {
+  const project = path.join(base, 'project');
+  return { answer: await readInside(base, 'answer.txt') ?? '', note: await readInside(project, 'NOTE.md'), checks: await readInside(project, '.release-checks'), tags: await tags(project) };
 }
 
 /** A function that takes the places and secrets of this machine out of a text. */
