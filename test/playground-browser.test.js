@@ -276,6 +276,10 @@ test('the page never shows or packs another choice than the one that is made', {
   await page.until(`${heads} === 'Skill,Pi' && !document.getElementById('results').inert`);
   // Smaller details are made when somebody opens them.
   assert.equal(await page.run(`document.querySelectorAll('details .notes li').length`), 0);
+  await page.run(`document.querySelector('#examples button').click()`);
+  await page.until(`document.querySelector('#detail details')`);
+  for (let i = 0; i < 3; i++) { await page.run(`document.querySelector('#detail summary').click()`); await new Promise(resolve => setTimeout(resolve, 60)); }
+  assert.equal(await page.run(`document.querySelectorAll('#detail details ul').length`), 1, 'and only once');
   // While a new choice is worked on, the old result cannot be downloaded.
   assert.equal(await page.run(`document.querySelector('input[value=codex]').click(); document.getElementById('results').inert`), true);
   await page.until(`!document.getElementById('results').inert`);

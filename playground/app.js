@@ -355,7 +355,7 @@ function findings(skill, output) {
     return list;
   };
   const group = (title, makers, name = '') => makers.length > 0 && h('div', { class: `group ${name}` }, h('h4', {}, title), rows(makers));
-  const rest = minor.splice(3), smaller = rest.length > 0 && h('details', { ontoggle: event => { if (event.currentTarget.open && rest.length) event.currentTarget.append(rows(rest)); } }, h('summary', {}, `Show ${count(rest.length, 'smaller detail')}`));
+  const rest = minor.splice(3), smaller = rest.length > 0 && h('details', { ontoggle: event => { const box = event.currentTarget; if (box.open && !box.querySelector('ul')) box.append(rows(rest)); } }, h('summary', {}, `Show ${count(rest.length, 'smaller detail')}`));
   const groups = [group('Needs your review', of('warning').map(d => () => item('warn', 'alert', d)), 'attention'), group('Kept and adapted', kept), group('Good to know', minor), smaller].filter(Boolean);
   return groups.length ? groups : [h('p', { class: 'muted' }, 'Nothing has to change. The skill is copied as it is.')];
 }
