@@ -101,7 +101,8 @@ export async function openBrowser() {
         const { cssContentSize } = await send('Page.getLayoutMetrics'), { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: full, ...(full && { clip: { x: 0, y: 0, width, height: Math.min(cssContentSize.height, 6000), scale: 1 } }) });
         await fs.writeFile(file, Buffer.from(data, 'base64'));
       },
-      async close() { socket.close(); await fetch(`http://${address}/json/close/${target.id}`).catch(() => {}); }
+      disconnect() { socket.close(); },
+      async close() { socket.close(); await fetch(`http://${address}/json/close/${target.id}`, { signal: AbortSignal.timeout(3_000) }).catch(() => {}); }
     };
     pages.push(self);
     const loaded = new Promise(resolve => { const old = socket.onmessage; socket.onmessage = event => { old(event); if (JSON.parse(event.data).method === 'Page.loadEventFired') resolve(); }; });
@@ -112,10 +113,13 @@ export async function openBrowser() {
   return {
     page,
     async close() {
-      for (const p of pages) await p.close();
-      const ended = new Promise(resolve => child.once('exit', resolve));
+      for (const p of pages) p.disconnect();
+      const ended = new Promise(resolve => { if (child.exitCode !== null || child.signalCode) resolve(); else child.once('exit', resolve); });
       child.kill();
+      // A browser that is still busy with a page can take for ever to end by itself.
+      const timer = setTimeout(() => child.kill('SIGKILL'), 3_000);
       await ended;
+      clearTimeout(timer);
       await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {});
     }
   };

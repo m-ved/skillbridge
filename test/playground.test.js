@@ -30,7 +30,7 @@ test('the compiler in the page differs from src/ in the places of imports only',
   assert.deepEqual(built, source);
   let imports = 0;
   for (const file of source.filter(f => !replaced.includes(f))) {
-    const [a, b] = (await Promise.all([path.join(ROOT, 'src', file), path.join(dist, 'compiler', file)].map(f => fs.readFile(f, 'utf8')))).map(t => t.split('\n'));
+    const [a, b] = (await Promise.all([path.join(ROOT, 'src', file), path.join(dist, 'compiler', file)].map(f => fs.readFile(f, 'utf8')))).map(t => t.replaceAll('\r\n', '\n').split('\n'));
     assert.equal(a.length, b.length, file);
     a.forEach((line, i) => { if (line !== b[i]) { imports++; assert.match(line, /^import .* from '(?:node:[a-z_/]+|yaml)';$/, `${file}:${i + 1}`); assert.equal(line.split(" from '")[0], b[i].split(" from '")[0]); } });
   }
@@ -43,6 +43,7 @@ test('the build stops at anything that would make it another compiler', () => {
   // A text that only looks like an import stays as it is.
   const text = "import p from 'yaml';\nconst example = `\nimport path from 'node:path';\n`;";
   assert.equal(redirect(text, 'x.js'), "import p from './yaml/index.js';\nconst example = `\nimport path from 'node:path';\n`;");
+  assert.throws(() => assertSameCode('// x\rimport `', '// x\rimport `', 'x.js'), /line endings/);
   const right = "import p from './yaml/index.js';\nx;";
   assert.doesNotThrow(() => assertSameCode("import p from 'yaml';\nx;", right, 'x.js'));
   for (const [a, b] of [['x;', 'y;'], ['x;', 'x;\ny;'], ["import p from 'yaml';\nx;", right.replace('p', 'q')], ["import p from 'yaml';\nx;", right.replace('yaml/index', 'browser/buffer')], ["import p from 'yaml';\nx;", "import p from 'yaml';\nx;"], [text, redirect(text, 'x.js').replace('node:path', './p.js')], ["x;\nimport p from 'yaml';", "x;\nimport p from 'yaml';"], ["import('fs');", "import('fs');"], ["import (` from './x.js';\nimport path from 'node:path';\n`);", "import (` from './x.js';\nimport path from './browser/path.js';\n`);"]]) assert.throws(() => assertSameCode(a, b, 'x.js'), Error, b);
@@ -223,7 +224,7 @@ test('no name from a repository can leave the folder of the ZIP', async () => {
   for (const name of ['../x', 'A', '', 'con', 'a/b', null]) assert.throws(() => exportFiles(one({ name })), problem('unsafe'), JSON.stringify(name));
   for (const target of ['..', 'nope', undefined, '__proto__']) assert.throws(() => exportFiles(one({ target })), problem('unsafe'), String(target));
   assert.throws(() => exportFiles([...one(), ...one({}, { path: 'skill.MD' })]), problem('unsafe', /twice/));
-  for (const sign of ['\u202e', '\u200b', '\ufeff', '\u2066']) assert.throws(() => exportFiles(one({}, { path: `note${sign}abc.txt` })), problem('unsafe', /cannot be seen/));
+  for (const sign of ['\u202e', '\u200b', '\ufeff', '\u2066', '\u200c', '\u200d']) assert.throws(() => exportFiles(one({}, { path: `note${sign}abc.txt` })), problem('unsafe', /cannot be seen/));
   assert.equal(exportFiles(one({}, { path: '👩\u200d💻.md' })).length, 1, 'joined signs are ordinary text');
   assert.throws(() => exportFiles([]), problem('output', /nothing/), 'an empty file is no download');
   const { LIMITS } = await page('engine/limits.js');

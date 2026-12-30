@@ -13,6 +13,7 @@ export const LIMITS = Object.freeze({
   shownCharacters: 400_000,
   shownSkills: 200,
   messageLength: 600,
+  findings: 25,
   openMs: 90_000,
   workMs: 30_000
 });

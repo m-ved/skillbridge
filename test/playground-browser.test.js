@@ -274,6 +274,8 @@ test('the page never shows or packs another choice than the one that is made', {
   await page.run(`for (const input of document.querySelectorAll('input[name=target]:checked')) input.click()`);
   assert.deepEqual(await page.run(`[document.querySelectorAll('input[name=target]:checked').length, document.getElementById('targets-error').innerText]`), [1, 'At least one agent has to stay chosen.']);
   await page.until(`${heads} === 'Skill,Pi' && !document.getElementById('results').inert`);
+  // Smaller details are made when somebody opens them.
+  assert.equal(await page.run(`document.querySelectorAll('details .notes li').length`), 0);
   // While a new choice is worked on, the old result cannot be downloaded.
   assert.equal(await page.run(`document.querySelector('input[value=codex]').click(); document.getElementById('results').inert`), true);
   await page.until(`!document.getElementById('results').inert`);
@@ -303,6 +305,9 @@ test('a page full of skills, long lines and long messages stays quick', { skip }
   await page.until(`document.querySelector('#detail h2').innerText === 'long' && document.querySelector('#detail .file')`);
   assert.ok(longest < 1500, `the page stood still for ${Math.round(longest)} ms`);
   assert.match(await text(page, '#detail .file .caution'), /more lines not shown/);
+  // A finding far down in the file, where the comparison has ended.
+  await page.run(`(() => { const b = [...document.querySelectorAll('.notes button.link')].find(b => Number(b.innerText.split(':')[1]) > 5) ; if (b) b.click(); })()`);
+  assert.ok(await page.run(`document.querySelectorAll('#detail .notes li').length`) < 120);
   assert.ok(await page.run(`Math.max(...[...document.querySelectorAll('.notes p')].map(p => p.innerText.length)) < 2000`));
   clean(page);
 });
@@ -331,6 +336,14 @@ test('a download for one skill says what it leaves out, and is never empty', { s
   assert.match(await text(page, '#detail .needs'), /uses b\..*does not contain it/);
   const result = await page.run(`(async () => { const { Engine } = await import('./engine/client.js'), engine = new Engine(); await engine.run('open', { source: null, targets: ['codex'] }); try { await engine.run('zip', { targets: ['codex'], skill: 'nope', target: 'codex' }); return 'empty'; } catch (e) { return e.message; } finally { engine.stop(); } })()`);
   assert.match(result, /nothing to download/);
+  clean(page);
+});
+
+test('a finding beyond the end of the comparison leads to GitHub', { skip }, async t => {
+  const lines = Array.from({ length: 3200 }, (_, i) => i === 3150 ? 'Look into .cursor/rules.' : `Line ${i}`), { dir } = await repository(t, { 'a/SKILL.md': skillText(['Use AskUserQuestion.', ...lines].join('\n'), 'disable-model-invocation: true', 'a') }), page = await visit('o/r', fakeGitHub({ 'o/r': dir }));
+  await page.until(`document.querySelector('#detail .attention button.link')`);
+  await page.run(`document.querySelector('#detail .attention button.link').click()`);
+  await page.until(`document.activeElement.href?.startsWith('https://github.com/o/r/blob/${git(dir, 'rev-parse', 'HEAD')}/a/SKILL.md?plain=1#L3')`);
   clean(page);
 });
 

@@ -318,23 +318,25 @@ function places({ locations = [] }, own, base, compared) {
   const { source } = state.data.report;
   const place = text => {
     const [, file, line] = /^(.*?)(?::(\d+))?$/s.exec(text);
-    if (file === 'SKILL.md' && line && compared) return button(text, null, () => goTo(Number(line)), { class: 'link' });
-    if (source.type !== 'github' || !own.has(file)) return clip(text, 160);
-    return h('a', { href: `https://github.com/${source.repository}/blob/${source.commit}/${(base + file).split('/').map(encodeURIComponent).join('/')}${line ? `?plain=1#L${line}` : ''}` }, clip(text, 160));
+    const onGitHub = () => source.type !== 'github' || !own.has(file) ? clip(text, 160) : h('a', { href: `https://github.com/${source.repository}/blob/${source.commit}/${(base + file).split('/').map(encodeURIComponent).join('/')}${line ? `?plain=1#L${line}` : ''}` }, clip(text, 160));
+    // A line that is too far down to be shown here can still be read there.
+    if (file === 'SKILL.md' && line && compared) return button(text, null, async event => { const element = event.currentTarget; if (await goTo(Number(line))) return; const other = onGitHub(); element.replaceWith(other); other.focus?.(); say('This line is not shown here. It is linked to GitHub.'); }, { class: 'link' });
+    return onGitHub();
   };
   return h('small', {}, locations.slice(0, 6).flatMap((text, i) => [i ? ', ' : null, place(text)]), locations.length > 6 && `, and ${locations.length - 6} more`);
 }
-/** Show a line of the original SKILL.md in the comparison. */
+/** Show a line of the original SKILL.md in the comparison, if it is there. */
 async function goTo(line) {
   state.whole = true;
   await compare($('files'));
   const row = $('files')?.querySelector(`tr[id="line-${line}"]`);
-  if (!row) return;
+  if (!row) return false;
   $('files').querySelector('.found')?.classList.remove('found');
   row.classList.add('found');
   row.scrollIntoView({ block: 'center' });
   row.tabIndex = -1;
   row.focus({ preventScroll: true });
+  return true;
 }
 
 function findings(skill, output) {
@@ -343,15 +345,18 @@ function findings(skill, output) {
   // A message about a setting does not always name it.
   const field = d => /^field:([\w-]+)$/.exec(d.code)?.[1];
   const item = (name, shape, d) => h('li', { class: name, title: d.code }, icon(shape), h('p', {}, field(d) && !d.message.includes(field(d)) && [h('code', {}, field(d)), ': '], clip(d.message), places(d, own, base, compared)));
-  const kept = [...output.changes].sort((a, b) => isRule(b) - isRule(a)).map(c => h('li', { class: 'ok' }, icon('check'), h('p', {}, CHANGES[c.type]?.(c) ?? c.type)));
+  const kept = [...output.changes].sort((a, b) => isRule(b) - isRule(a)).map(c => () => h('li', { class: 'ok' }, icon('check'), h('p', {}, CHANGES[c.type]?.(c) ?? c.type)));
   // Scripts and permissions matter to everybody, the rest to those who want to know exactly.
-  const weight = d => d.code === 'bundled-code' ? 0 : d.code === 'field:allowed-tools' ? 1 : 2, minor = of('info').sort((a, b) => weight(a) - weight(b)).map(d => item('info', 'info', d)), group = (title, rows, name = '') => rows.length > 0 && h('div', { class: `group ${name}` }, h('h4', {}, title), h('ul', { class: 'notes' }, rows));
-  const groups = [
-    group('Needs your review', of('warning').map(d => item('warn', 'alert', d)), 'attention'),
-    group('Kept and adapted', kept),
-    group('Good to know', minor.slice(0, 3)),
-    minor.length > 3 && h('details', {}, h('summary', {}, `Show ${count(minor.length - 3, 'smaller detail')}`), h('ul', { class: 'notes' }, minor.slice(3)))
-  ].filter(Boolean);
+  const weight = d => d.code === 'bundled-code' ? 0 : d.code === 'field:allowed-tools' ? 1 : 2, minor = of('info').sort((a, b) => weight(a) - weight(b)).map(d => () => item('info', 'info', d));
+  // Rows are made when they are shown, because a repository decides how many there are.
+  const rows = makers => {
+    const list = h('ul', { class: 'notes' }), more = () => { list.append(...makers.splice(0, LIMITS.findings).map(make => make())); if (makers.length) list.append(h('li', {}, h('span', {}), button(`Show ${Math.min(makers.length, LIMITS.findings)} more of ${makers.length}`, null, event => { event.currentTarget.closest('li').remove(); more(); }, { class: 'link' }))); };
+    more();
+    return list;
+  };
+  const group = (title, makers, name = '') => makers.length > 0 && h('div', { class: `group ${name}` }, h('h4', {}, title), rows(makers));
+  const rest = minor.splice(3), smaller = rest.length > 0 && h('details', { ontoggle: event => { if (event.currentTarget.open && rest.length) event.currentTarget.append(rows(rest)); } }, h('summary', {}, `Show ${count(rest.length, 'smaller detail')}`));
+  const groups = [group('Needs your review', of('warning').map(d => () => item('warn', 'alert', d)), 'attention'), group('Kept and adapted', kept), group('Good to know', minor), smaller].filter(Boolean);
   return groups.length ? groups : [h('p', { class: 'muted' }, 'Nothing has to change. The skill is copied as it is.')];
 }
 

@@ -50,6 +50,8 @@ export function redirect(text, file) {
 
 /** Stop unless every difference is an import at the start that points exactly where it should. */
 export function assertSameCode(before, after, file) {
+  // Other signs end a line as well, and would make code of what looks like a comment here.
+  if (/[\r\u2028\u2029]/.test(before)) throw new Error(`${file} has unusual line endings`);
   const a = before.split('\n'), b = after.split('\n'), end = head(a);
   const allowed = (line, i) => { const match = i < end && line.match(IMPORT); return match && !match[2].startsWith('.') ? `${match[1]}'${replacement(match[2], file)}';` : line; };
   if (a.length !== b.length || a.some((line, i) => b[i] !== allowed(line, i))) throw new Error(`The build would change more than imports in ${file}`);
@@ -74,7 +76,8 @@ export async function build(out = DIST) {
   const compiler = path.join(out, 'compiler'), src = path.join(ROOT, 'src');
   for (const file of await list(src)) {
     if (REPLACED.has(file) || UNUSED.has(file)) continue;
-    const before = await fs.readFile(path.join(src, file), 'utf8'), after = redirect(before, file);
+    // Git can check files out with the line endings of Windows.
+    const before = (await fs.readFile(path.join(src, file), 'utf8')).replaceAll('\r\n', '\n'), after = redirect(before, file);
     assertSameCode(before, after, file);
     await fs.mkdir(path.dirname(path.join(compiler, file)), { recursive: true });
     await fs.writeFile(path.join(compiler, file), after);

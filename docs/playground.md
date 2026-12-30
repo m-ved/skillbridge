@@ -62,7 +62,7 @@ A repository can contain anything, so everything in it is only ever data.
 | List of files | 100,000 entries or 40 MB |
 | Result | 15,000 files or 100 MB before they are packed |
 | Time | 90 seconds to check a repository, 30 seconds for any other task, and a Stop button |
-| Shown | 200 skills, about 3,000 lines or 400,000 characters of a file. The download has everything. |
+| Shown | 200 skills, 25 findings at a time, about 3,000 lines or 400,000 characters of a file. The download has everything. |
 
 GitHub allows 60 requests an hour to visitors without an account, and one check needs two, or more if one fails. File contents do not count.
 

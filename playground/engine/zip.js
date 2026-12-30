@@ -17,7 +17,8 @@ async function deflate(data) {
 }
 
 // These hide something or turn text around, so that a name can look like another one.
-const UNSEEN = /[\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+// Joiners belong to some scripts and to emoji, but not between plain letters.
+const UNSEEN = /[\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]|[ -~][\u200c\u200d]|[\u200c\u200d][ -~]/;
 
 /**
  * The files of an export, with the folders that the command line writes. Every
