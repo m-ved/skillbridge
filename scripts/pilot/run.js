@@ -64,7 +64,7 @@ async function perform(scenario, version, { model, key, total, script }) {
   try {
     const home = path.join(base, 'home'), config = path.join(home, '.codex'), answer = path.join(base, 'answer.txt');
     await fs.mkdir(config, { recursive: true });
-    await fs.writeFile(path.join(config, 'config.toml'), `model_provider = "pilot"\n[model_providers.pilot]\nname = "pilot"\nbase_url = "${meter.url}/v1"\nwire_api = "responses"\nenv_key = "PILOT_KEY"\nrequest_max_retries = 0\nstream_max_retries = 0\n`);
+    await fs.writeFile(path.join(config, 'config.toml'), `model_provider = "pilot"\nweb_search = "disabled"\n[model_providers.pilot]\nname = "pilot"\nbase_url = "${meter.url}/v1"\nwire_api = "responses"\nenv_key = "PILOT_KEY"\nrequest_max_retries = 0\nstream_max_retries = 0\n`);
     const project = await prepare(base, scenario, version);
     await isolation.probe(base);
     // The outer sandbox stays in force. The inner one of Codex cannot be nested in it.

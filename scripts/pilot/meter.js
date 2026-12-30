@@ -12,6 +12,20 @@ const ROUTE = '/v1/responses';
 // English text has about four characters per token. Three overestimates, which is the safe side.
 const estimate = text => Math.ceil(Buffer.byteLength(text) / 3);
 
+/** Tools that the agent runs itself. Everything else runs at the provider: it costs extra, and reaches places that the isolation does not cover. */
+const isLocal = tool => tool?.type === 'function' || tool?.type === 'custom' || tool?.type === 'namespace' || (tool?.type === 'tool_search' && tool.execution === 'client');
+
+/** The first tool in a request that is not run by the agent, or null. Some models get their tools within the input. */
+function foreignTool(tools) {
+  if (!Array.isArray(tools)) return null;
+  for (const tool of tools) {
+    if (!isLocal(tool)) return String(tool?.type ?? 'unnamed');
+    const inner = foreignTool(tool.tools);
+    if (inner) return inner;
+  }
+  return null;
+}
+
 /**
  * @param {{ upstream: string, key: string, total?: { requests: number, input: number, output: number } }} options
  *   `total` is shared by all runs of a pilot.
@@ -32,8 +46,9 @@ export async function startMeter({ upstream, key, total = { requests: 0, input: 
 
   async function forward(text, response) {
     const body = JSON.parse(text), input = estimate(text);
-    stopped ??= broken(input);
-    if (stopped) { response.writeHead(429, { 'content-type': 'application/json' }); response.end(JSON.stringify({ error: { message: `The pilot stopped: limit for ${stopped}`, type: 'pilot_limit' } })); return; }
+    const foreign = foreignTool([body, ...(Array.isArray(body.input) ? body.input : [])].flatMap(part => part?.tools ?? []));
+    stopped ??= foreign ? `tools: ${foreign} would run at the provider` : broken(input);
+    if (stopped) { response.writeHead(429, { 'content-type': 'application/json' }); response.end(JSON.stringify({ error: { message: `The pilot stopped: ${stopped}`, type: 'pilot_limit' } })); return; }
     body.max_output_tokens = Math.min(body.max_output_tokens ?? Infinity, LIMITS.request.output, LIMITS.run.output - used.output, LIMITS.total.output - total.output);
     for (const count of [used, total]) count.requests++;
     sent.push(text);

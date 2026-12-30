@@ -119,6 +119,27 @@ test('meter: a request that is too large by itself is not sent', async t => {
   assert.equal(target.seen.length, 0);
 });
 
+test('meter: a request with a tool that the provider runs is refused, wherever the tool is declared', async t => {
+  const target = await upstream(t, { input_tokens: 1, output_tokens: 1 }), local = [{ type: 'function', name: 'exec_command' }, { type: 'custom', name: 'apply_patch' }, { type: 'tool_search', execution: 'client' }];
+  const attempts = {
+    'at the top': { tools: [...local, { type: 'web_search', external_web_access: true }] },
+    'in the input': { input: [{ type: 'additional_tools', tools: [{ type: 'namespace', name: 'web', tools: [{ type: 'web_search_preview' }] }] }] },
+    'searching at the provider': { tools: [{ type: 'tool_search', execution: 'server' }] },
+    'unknown': { tools: [{ type: 'something_new' }] },
+    'without a type': { tools: [{}] }
+  };
+  for (const [name, body] of Object.entries(attempts)) {
+    const meter = await startMeter({ upstream: target.url, key: 'k' });
+    t.after(() => meter.close());
+    assert.equal((await send(meter, { input: 'x', ...body })).status, 429, name);
+    assert.match(meter.stopped(), /tool/, name);
+  }
+  assert.equal(target.seen.length, 0);
+  const meter = await startMeter({ upstream: target.url, key: 'k' });
+  t.after(() => meter.close());
+  assert.equal((await send(meter, { tools: local, input: [{ type: 'additional_tools', tools: [{ type: 'namespace', name: 'functions', tools: local }] }] })).status, 200);
+});
+
 test('meter: missing usage is counted as an estimate, not as nothing', async t => {
   const target = await upstream(t, null), meter = await startMeter({ upstream: target.url, key: 'k' });
   t.after(() => meter.close());
