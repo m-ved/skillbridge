@@ -7,5 +7,7 @@ export default {
   skillDirs: { project: '.agents/skills', user: '~/.agents/skills' },
   tools: {},
   fields: {},
+  // Any host may read a universal skill, so it has to be safe in the least careful one.
+  expands: { arguments: 'when-started', commands: 'anywhere' },
   signals: { dir: '.agents', manifest: null, fields: [], patterns: [] }
 };

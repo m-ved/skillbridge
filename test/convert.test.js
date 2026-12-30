@@ -100,7 +100,7 @@ test('tools are renamed only where the target documents a name', async t => {
 });
 
 test('a tool name that is also a common word is set in code', async t => {
-  assert.match((await convertOne(t, skillText('Use AskUserQuestion first.'), { target: 'opencode' })).text, /Use `question` first\./);
+  assert.match((await convertOne(t, skillText('Use WebFetch first.'), { target: 'opencode' })).text, /Use `webfetch` first\./);
 });
 
 test('code, URLs and links survive exactly, and calls are explained', async t => {
@@ -118,9 +118,9 @@ test('works in languages other than English', async t => {
 
 test('host tools in bundled documents are explained, and the documents are not modified', async t => {
   const reference = 'Call AskUserQuestion first.';
-  const r = await convertOne(t, { 'SKILL.md': skillText('Read references/a.md.'), 'references/a.md': reference });
+  const r = await convertOne(t, { 'SKILL.md': skillText('Read references/a.md.'), 'references/a.md': reference }, { target: 'gemini-cli' });
   assert.equal(r.file('references/a.md'), reference);
-  assert.match(r.text, /`AskUserQuestion`: Claude Code's user-question tool\. Use `request_user_input` here/);
+  assert.match(r.text, /`AskUserQuestion`: Claude Code's user-question tool\. Use `ask_user` here/);
 });
 
 test('placeholders and load-time commands are explained', async t => {

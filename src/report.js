@@ -66,7 +66,7 @@ function line({ severity, code, message, locations = [] }, indent = '  ') {
 
 function describeChange(c) {
   if (c.type === 'tool-renamed') return `${c.from} -> ${c.to}${c.count > 1 ? ` (${c.count} times)` : ''}`;
-  if (c.type === 'command-disarmed') return `${c.count} load-time command(s) turned into plain text`;
+  if (c.type === 'command-disarmed') return `text that would run while loading, kept as text (${c.count} times)`;
   if (c.type === 'license-added') return `license copied from ${c.detail}`;
   if (c.type === 'invocation-policy') return `manual-only setting written to ${c.detail}`;
   return `manual-only guard added to the ${c.detail}`;

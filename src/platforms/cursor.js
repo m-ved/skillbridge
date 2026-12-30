@@ -21,7 +21,8 @@ export default {
     'find-files': { emit: null },
     shell: { emit: 'Shell' }
   },
-  fields: { manualOnly: 'disable-model-invocation', paths: 'paths', icon: 'icon', color: 'color' },
+  // user-invocable and argument-hint are not documented; the skill loader of version 3.36.17 reads them.
+  fields: { manualOnly: 'disable-model-invocation', userInvocable: 'user-invocable', argumentHint: 'argument-hint', paths: 'paths', icon: 'icon', color: 'color' },
   signals: {
     dir: '.cursor',
     manifest: '.cursor-plugin/plugin.json',

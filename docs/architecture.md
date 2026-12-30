@@ -15,8 +15,10 @@ GitHub commit ┘   sources/  ir.js    ir.js   emit.js           compile.js
 | `src/analysis/` | Pure functions over text: origin, tools, placeholders, references, license, security. |
 | `src/platforms/` | One data file per platform, used both to read skills written for it and to write skills for it. |
 | `src/emit.js` | Turns IR and one target into files, changes and diagnostics. All target decisions are here. |
+| `src/disarm.js` | Keeps text from being run by hosts that execute commands while loading a skill. |
 | `src/compile.js` | Public operations, the report, and writing to disk. |
 | `src/cli.js`, `report.js`, `diff.js` | Terminal interface. |
+| `scripts/compat/` | Checks converted skills in installed agents, see [compatibility.md](compatibility.md). |
 
 ## Intermediate representation
 

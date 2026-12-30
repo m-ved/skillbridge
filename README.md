@@ -23,7 +23,7 @@ SkillBridge translates what has a documented equivalent, explains the rest to th
 ```diff
 --- ship-release/SKILL.md
 +++ codex/ship-release/SKILL.md
-@@ -1,11 +1,18 @@
+@@ -1,11 +1,19 @@
  ---
  name: ship-release
  description: Tag and publish a release after the checks pass.
@@ -38,17 +38,15 @@ SkillBridge translates what has a documented equivalent, explains the rest to th
 +<!-- skillbridge:begin -->
 +**Compatibility notes** (converted from Claude Code for Codex)
 +
++- `AskUserQuestion`: Claude Code's user-question tool. Use the equivalent here; if there is none, ask the user in your reply and wait for the answer.
 +- `$ARGUMENTS`: replace with the text the user gave with the request. Ask if it is missing.
 +- `${CLAUDE_SKILL_DIR}`: replace with the absolute path of the folder that holds this SKILL.md.
 +- `/write-notes`: other skills. Codex writes them as `$write-notes`.
 +<!-- skillbridge:end -->
 +
  # Ship a release
-@@ -17,6 +24,6 @@
- 2. Draft the notes with `/write-notes`.
--3. Use AskUserQuestion to confirm the version and the notes. Stop unless the user agrees.
-+3. Use request_user_input to confirm the version and the notes. Stop unless the user agrees.
- 4. Tag the commit and push the tag.
+ 
+ Release version: $ARGUMENTS
 --- /dev/null
 +++ codex/ship-release/agents/openai.yaml
 @@ -0,0 +1,2 @@
@@ -56,7 +54,7 @@ SkillBridge translates what has a documented equivalent, explains the rest to th
 +  allow_implicit_invocation: false
 ```
 
-The manual-only setting moved to the file where Codex looks for it. The permission grant (`allowed-tools`) was deliberately not transferred. A skill that needs no changes is copied byte for byte.
+The manual-only setting moved to the file where Codex looks for it. Codex has no dependable name for a question tool, so the text stays and a note explains it. The permission grant (`allowed-tools`) was deliberately not transferred. A skill that needs no changes is copied byte for byte.
 
 ## Install
 
@@ -101,19 +99,19 @@ SkillBridge never installs anything. To use a result, copy the skill folders you
 
 ## Platform support
 
-| Platform | Read as source | Tool names | Manual-only setting | Tested |
-| --- | --- | --- | --- | --- |
-| Agent Skills (universal) | yes | none, by design | guard text | specification |
-| Claude Code | yes | yes | native | loads |
-| Cursor | yes | yes | native | output only |
-| Codex | yes | yes | native, `agents/openai.yaml` | loads |
-| Antigravity | yes | yes | guard text | output only |
-| OpenCode | yes | yes | native in V2, plus guard text | loads |
-| Gemini CLI | yes | yes | guard text | output only |
-| GitHub Copilot | yes | yes | native | output only |
-| Pi | yes | file and shell tools | native | output only |
+| Platform | Tool names | Manual-only setting | Checked in the real agent |
+| --- | --- | --- | --- |
+| Agent Skills (universal) | none, by design | guard text | not applicable |
+| Claude Code | yes | native | discovery and translation |
+| Codex | few, they depend on the model | native, `agents/openai.yaml` | discovery and translation |
+| OpenCode | yes | native in V2, plus guard text | discovery and translation |
+| Antigravity | yes | native, plus guard text | discovery and translation |
+| Cursor | yes | native | not yet |
+| Gemini CLI | yes | guard text | not yet |
+| GitHub Copilot | yes | native | not yet |
+| Pi | file and shell tools | native | not yet |
 
-*Guard text* is an instruction in the description and body. An agent can ignore it, so SkillBridge reports it as a warning. *Loads* means that the installed agent found the converted example (`npm run verify:hosts`). **No platform is verified for model behaviour.** [docs/compatibility.md](docs/compatibility.md) defines the levels and gives versions and sources.
+Every platform can be read as a source as well. *Guard text* is an instruction in the description and body. An agent can ignore it, so SkillBridge reports it as a warning. *Checked* means that the installed agent, connected to a fake model, offered the right skills and tools (`npm run verify:hosts`). **How a real model behaves with a converted skill is untested for every platform.** [docs/compatibility.md](docs/compatibility.md) has versions, evidence and limits.
 
 ## Limitations
 

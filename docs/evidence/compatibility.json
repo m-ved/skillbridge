@@ -1,0 +1,708 @@
+{
+  "note": "Written by \"npm run verify:hosts -- --record\". Do not edit.",
+  "date": "2026-12-30",
+  "skillbridge": "0.2.0",
+  "system": "darwin 27.2.0 arm64",
+  "node": "v26.15.1",
+  "behaviour": "not tested",
+  "hosts": [
+    {
+      "target": "claude-code",
+      "installed": true,
+      "version": "2.1.358 (Claude Code)",
+      "surface": "print mode with a permission channel",
+      "checks": [
+        {
+          "level": "files",
+          "name": "5 skills converted",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "files",
+          "name": "accepted by the agent's own validator",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "offers write-notes",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "offers tidy-prose",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "ship-release is manual-only",
+          "result": "pass",
+          "detail": "hidden"
+        },
+        {
+          "level": "discovery",
+          "name": "flow-mode is manual-only",
+          "result": "pass",
+          "detail": "hidden"
+        },
+        {
+          "level": "discovery",
+          "name": "review-panel is manual-only",
+          "result": "pass",
+          "detail": "hidden"
+        },
+        {
+          "level": "discovery",
+          "name": "control: disable-model-invocation, unconverted",
+          "result": "info",
+          "detail": "honoured by this agent"
+        },
+        {
+          "level": "translation",
+          "name": "tool AskUserQuestion exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool Agent exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool Skill exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool ExitPlanMode exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool WebSearch exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool WebFetch exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool Read exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool Write exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool Edit exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool NotebookEdit exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool Bash exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "a skill started by the user reaches the model",
+          "result": "pass",
+          "detail": "as text"
+        },
+        {
+          "level": "translation",
+          "name": "arguments reach the model",
+          "result": "pass",
+          "detail": "filled in by the agent"
+        },
+        {
+          "level": "translation",
+          "name": "our notes survive the loading",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "links between skills resolve",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "control: commands in an unconverted skill",
+          "result": "info",
+          "detail": "the agent ran the command"
+        },
+        {
+          "level": "translation",
+          "name": "nothing runs while a converted skill loads",
+          "result": "pass",
+          "detail": ""
+        }
+      ],
+      "tools": {
+        "default": [
+          "Agent",
+          "AskUserQuestion",
+          "Bash",
+          "CronCreate",
+          "CronDelete",
+          "CronList",
+          "DeferredToolPlaceholder",
+          "Edit",
+          "EnterPlanMode",
+          "EnterWorktree",
+          "ExitPlanMode",
+          "ExitWorktree",
+          "ListAgents",
+          "Monitor",
+          "NotebookEdit",
+          "Read",
+          "ReportFindings",
+          "ScheduleWakeup",
+          "SendMessage",
+          "Skill",
+          "Task",
+          "TaskStop",
+          "ToolSearch",
+          "WebFetch",
+          "WebSearch",
+          "Workflow",
+          "Write"
+        ]
+      }
+    },
+    {
+      "target": "codex",
+      "installed": true,
+      "version": "codex-cli 0.180.0",
+      "surface": "codex exec",
+      "variants": [
+        "gpt-6.3-astra",
+        "gpt-6.2-sol",
+        "gpt-6-luna",
+        "gpt-5.6-sol",
+        "gpt-5.5"
+      ],
+      "checks": [
+        {
+          "level": "files",
+          "name": "5 skills converted",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "offers write-notes",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "offers tidy-prose",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "ship-release is manual-only",
+          "result": "pass",
+          "detail": "hidden"
+        },
+        {
+          "level": "discovery",
+          "name": "flow-mode is manual-only",
+          "result": "pass",
+          "detail": "hidden"
+        },
+        {
+          "level": "discovery",
+          "name": "review-panel is manual-only",
+          "result": "pass",
+          "detail": "hidden"
+        },
+        {
+          "level": "discovery",
+          "name": "control: disable-model-invocation, unconverted",
+          "result": "info",
+          "detail": "ignored by this agent"
+        },
+        {
+          "level": "translation",
+          "name": "tool spawn_agent usually exists",
+          "result": "pass",
+          "detail": "only for gpt-6.3-astra, gpt-6.2-sol, gpt-6-luna, gpt-5.6-sol"
+        },
+        {
+          "level": "translation",
+          "name": "tool apply_patch exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "a skill started by the user reaches the model",
+          "result": "pass",
+          "detail": "as text"
+        },
+        {
+          "level": "translation",
+          "name": "arguments reach the model",
+          "result": "pass",
+          "detail": "explained by our note"
+        },
+        {
+          "level": "translation",
+          "name": "our notes survive the loading",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "links between skills resolve",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "control: commands in an unconverted skill",
+          "result": "info",
+          "detail": "nothing was run"
+        },
+        {
+          "level": "translation",
+          "name": "nothing runs while a converted skill loads",
+          "result": "pass",
+          "detail": ""
+        }
+      ],
+      "tools": {
+        "gpt-6.3-astra": [
+          "apply_patch",
+          "clock",
+          "clock__curr_time",
+          "collaboration",
+          "exec",
+          "exec_command",
+          "followup_task",
+          "functions",
+          "interrupt_agent",
+          "list_agent_models",
+          "list_agents",
+          "list_mcp_resource_templates",
+          "list_mcp_resources",
+          "read_mcp_resource",
+          "request_user_input_async",
+          "send_message",
+          "send_message_to_user_async",
+          "sleep",
+          "spawn_agent",
+          "view_image",
+          "wait",
+          "wait_agent",
+          "write_stdin"
+        ],
+        "gpt-6.2-sol": [
+          "apply_patch",
+          "clock",
+          "clock__curr_time",
+          "collaboration",
+          "exec",
+          "exec_command",
+          "followup_task",
+          "functions",
+          "interrupt_agent",
+          "list_agent_models",
+          "list_agents",
+          "list_mcp_resource_templates",
+          "list_mcp_resources",
+          "read_mcp_resource",
+          "request_user_input_async",
+          "send_message",
+          "send_message_to_user_async",
+          "sleep",
+          "spawn_agent",
+          "view_image",
+          "wait",
+          "wait_agent",
+          "write_stdin"
+        ],
+        "gpt-6-luna": [
+          "apply_patch",
+          "clock",
+          "clock__curr_time",
+          "collaboration",
+          "exec",
+          "exec_command",
+          "followup_task",
+          "functions",
+          "interrupt_agent",
+          "list_agent_models",
+          "list_agents",
+          "list_mcp_resource_templates",
+          "list_mcp_resources",
+          "read_mcp_resource",
+          "request_user_input_async",
+          "send_message",
+          "sleep",
+          "spawn_agent",
+          "view_image",
+          "wait",
+          "wait_agent",
+          "write_stdin"
+        ],
+        "gpt-5.6-sol": [
+          "apply_patch",
+          "collaboration",
+          "exec",
+          "exec_command",
+          "followup_task",
+          "functions",
+          "interrupt_agent",
+          "list_agent_models",
+          "list_agents",
+          "list_mcp_resource_templates",
+          "list_mcp_resources",
+          "read_mcp_resource",
+          "send_message",
+          "spawn_agent",
+          "view_image",
+          "wait",
+          "wait_agent",
+          "write_stdin"
+        ],
+        "gpt-5.5": [
+          "apply_patch",
+          "exec_command",
+          "list_agent_models",
+          "view_image",
+          "write_stdin"
+        ]
+      }
+    },
+    {
+      "target": "opencode",
+      "installed": true,
+      "version": "1.17.11",
+      "surface": "editor protocol",
+      "checks": [
+        {
+          "level": "files",
+          "name": "5 skills converted",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "offers write-notes",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "offers tidy-prose",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "ship-release is manual-only",
+          "result": "pass",
+          "detail": "guarded"
+        },
+        {
+          "level": "discovery",
+          "name": "flow-mode is manual-only",
+          "result": "pass",
+          "detail": "guarded"
+        },
+        {
+          "level": "discovery",
+          "name": "review-panel is manual-only",
+          "result": "pass",
+          "detail": "guarded"
+        },
+        {
+          "level": "discovery",
+          "name": "control: disable-model-invocation, unconverted",
+          "result": "info",
+          "detail": "ignored by this agent"
+        },
+        {
+          "level": "translation",
+          "name": "tool question usually exists",
+          "result": "info",
+          "detail": "offered only in the terminal interface"
+        },
+        {
+          "level": "translation",
+          "name": "tool skill exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool webfetch exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool read exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool write exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool edit exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool grep exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool glob exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "a skill started by the user reaches the model",
+          "result": "pass",
+          "detail": "as text"
+        },
+        {
+          "level": "translation",
+          "name": "arguments reach the model",
+          "result": "pass",
+          "detail": "filled in by the agent"
+        },
+        {
+          "level": "translation",
+          "name": "our notes survive the loading",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "links between skills resolve",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "control: commands in an unconverted skill",
+          "result": "info",
+          "detail": "the agent ran prose and the command"
+        },
+        {
+          "level": "translation",
+          "name": "nothing runs while a converted skill loads",
+          "result": "pass",
+          "detail": ""
+        }
+      ],
+      "tools": {
+        "default": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "webfetch",
+          "write"
+        ]
+      }
+    },
+    {
+      "target": "antigravity",
+      "installed": true,
+      "version": "1.6.4",
+      "surface": "editor protocol",
+      "checks": [
+        {
+          "level": "files",
+          "name": "5 skills converted",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "offers write-notes",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "offers tidy-prose",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "ship-release is manual-only",
+          "result": "pass",
+          "detail": "hidden"
+        },
+        {
+          "level": "discovery",
+          "name": "flow-mode is manual-only",
+          "result": "pass",
+          "detail": "hidden"
+        },
+        {
+          "level": "discovery",
+          "name": "review-panel is manual-only",
+          "result": "pass",
+          "detail": "hidden"
+        },
+        {
+          "level": "discovery",
+          "name": "control: disable-model-invocation, unconverted",
+          "result": "info",
+          "detail": "honoured by this agent"
+        },
+        {
+          "level": "translation",
+          "name": "tool ask_question exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool invoke_subagent exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool update_steps exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool search_web exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool read_file exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool write_file exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool edit_file exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool run_command exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "a skill started by the user reaches the model",
+          "result": "pass",
+          "detail": "as a path to read"
+        },
+        {
+          "level": "translation",
+          "name": "arguments reach the model",
+          "result": "pass",
+          "detail": "explained by our note"
+        },
+        {
+          "level": "translation",
+          "name": "our notes survive the loading",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "links between skills resolve",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "control: commands in an unconverted skill",
+          "result": "info",
+          "detail": "nothing was run"
+        },
+        {
+          "level": "translation",
+          "name": "nothing runs while a converted skill loads",
+          "result": "pass",
+          "detail": ""
+        }
+      ],
+      "tools": {
+        "default": [
+          "ask_question",
+          "define_subagent",
+          "edit_file",
+          "invoke_subagent",
+          "manage_subagents",
+          "manage_task",
+          "read_file",
+          "run_command",
+          "run_workflow",
+          "schedule",
+          "search_web",
+          "send_message",
+          "swarm",
+          "update_steps",
+          "write_file"
+        ]
+      }
+    }
+  ]
+}

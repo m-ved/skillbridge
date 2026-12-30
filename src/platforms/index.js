@@ -18,8 +18,8 @@ export const TARGETS = Object.freeze(Object.keys(PLATFORMS));
 /** @returns {Map<string, string>} tool name -> capability, for text written for this platform. */
 export function sourceTokens(platform) {
   const tokens = new Map();
-  for (const [capability, { emit, accept = [] }] of Object.entries(platform.tools)) {
-    for (const token of [emit, ...accept]) if (token && !tokens.has(token)) tokens.set(token, capability);
+  for (const [capability, { emit, usually, accept = [] }] of Object.entries(platform.tools)) {
+    for (const token of [emit, usually, ...accept]) if (token && !tokens.has(token)) tokens.set(token, capability);
   }
   return tokens;
 }

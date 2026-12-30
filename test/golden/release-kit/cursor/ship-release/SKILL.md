@@ -4,6 +4,7 @@ description: Tag and publish a release after the checks pass.
 metadata:
   version: "1.0"
 disable-model-invocation: true
+argument-hint: "[version]"
 ---
 
 <!-- skillbridge:begin -->

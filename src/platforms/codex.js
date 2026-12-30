@@ -8,9 +8,11 @@ export default {
   skillDirs: { project: '.agents/skills', user: '~/.agents/skills' },
   invoke: name => '$' + name,
   tools: {
-    'ask-user': { emit: 'request_user_input' },
-    delegate: { emit: 'spawn_agent' },
-    'track-tasks': { emit: 'update_plan' },
+    // The source code defines all three, but what a session offers depends on the model and mode.
+    // In 0.180.0, request_user_input works only in Plan mode and update_plan was never offered.
+    'ask-user': { emit: null, accept: ['request_user_input', 'request_user_input_async'] },
+    delegate: { emit: null, usually: 'spawn_agent' },
+    'track-tasks': { emit: null, accept: ['update_plan'] },
     'invoke-skill': { emit: null },
     'plan-mode': { emit: null },
     'web-search': { emit: null },

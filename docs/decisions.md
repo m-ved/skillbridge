@@ -2,6 +2,20 @@
 
 Newest first. Add an entry when a choice would otherwise look arbitrary to the next maintainer.
 
+## 14. Text that a host would run is changed in form, not in meaning
+
+OpenCode runs text between `!` and a backtick and the next backtick, wherever it stands and without asking. Removing characters would have damaged ordinary prose, as decision 10 records. Markdown allows wider code span delimiters, and marker files showed that neither OpenCode nor Claude Code runs those. So `` `assert!` `` becomes ``` ``assert!`` ```, which every reader and model understands in the same way. Inside a code block this is impossible; there, a space is added and a warning given. No public skill needed that.
+
+This applies to commands of Claude Code skills as well: that host asks for permission first, and OpenCode does not. It also applies to the universal target, because any host may read those files.
+
+## 13. Agents are tested against a fake model
+
+Documentation and source code both misled us about real sessions: Codex defines tools that it does not offer, and Antigravity honours a setting that it does not document. Looking at the request that an agent sends to a model settles such questions. A fake model on the same machine makes this free, private and repeatable, and it needs no account.
+
+Results are recorded with versions in `docs/evidence/compatibility.json`, and a test keeps the published matrix equal to it. The names of tools that depend on the model or the interface are written as "usually".
+
+What a model then does with a skill is a separate question. It costs money, varies between runs and needs its own method, so it is reported separately and is currently untested.
+
 ## 12. `writeExport` does not trust its caller
 
 Paths were checked while a skill was read, so `convert()` never produced a bad one. But `writeExport()` is a public function, and a malformed target, name or file path passed to it directly was written outside the output folder. Codex found this in a second review.

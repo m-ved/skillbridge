@@ -8,7 +8,7 @@ export default {
   tools: {
     'ask-user': { emit: 'ask_question' },
     delegate: { emit: 'invoke_subagent' },
-    'track-tasks': { emit: null },
+    'track-tasks': { emit: 'update_steps' },
     'invoke-skill': { emit: null },
     'plan-mode': { emit: null },
     'web-search': { emit: 'search_web' },
@@ -18,7 +18,9 @@ export default {
     'edit-file': { emit: 'edit_file', accept: ['replace_file_content'] },
     shell: { emit: 'run_command' }
   },
-  fields: {},
+  fields: { manualOnly: 'disable-model-invocation' },
+  // Seen to work in Antigravity CLI 1.6.4, so the guard stays until it is documented.
+  partial: { manualOnly: 'Antigravity CLI 1.6.4 honours this field, but does not document it' },
   // Same meaning, opposite polarity: hides the skill from the / menu.
   hideFromUserField: 'disable-slash-command',
   signals: {

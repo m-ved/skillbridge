@@ -1,5 +1,6 @@
 // IR + target -> the files of one exported skill, and an account of what changed.
 import { CAPABILITIES } from './capabilities.js';
+import { disarm } from './disarm.js';
 import { checkMetadata, isPlainObject, LIMITS, printSkill } from './format.js';
 import { diagnostic, foldPath, list, MANUAL_PREFIX, readSettings, sha256 } from './ir.js';
 import { isAmbiguous, PLATFORMS } from './platforms/index.js';
@@ -25,22 +26,28 @@ export function emit(skill, targetId, { included }) {
     let body = skill.body;
     if (!native) {
       body = rewriteTools(skill, target, { changes, diagnostics, notes });
-      if (!target.substitutions) explainSubstitutions(skill, target, { diagnostics, notes });
+      explainSubstitutions(skill, target, { diagnostics, notes });
     }
     const fields = translatePolicy(skill, target, { native, files, changes, diagnostics, notes });
     if (!native) explainReferences(skill, target, { notes });
     // A skill that needed nothing is passed through byte for byte.
-    const edited = body !== skill.body || notes.length || fields.changed;
-    if (edited) text = printSkill(fields.attributes, renderNotes(skill, target, notes) + body);
-    // Last, so that it covers the notes as well: they can quote the skill or an earlier conversion.
-    if (!native && target.substitutions) text = disarmCommands(text, target, { changes, diagnostics });
+    if (body !== skill.body || notes.length || fields.changed) {
+      // The notes are included: they can quote the skill or an earlier conversion.
+      text = printSkill(fields.attributes, preventCommands(renderNotes(skill, target, notes) + body, skill, target, { changes, diagnostics }));
+    }
     if (skill.earlierNotes) diagnostics.push(diagnostic('warning', 'converted-before', 'This skill is already the result of a conversion. Its notes were kept, but they were written for another target. Converting the original gives a better result.'));
     const problems = checkMetadata(fields.changed ? fields.attributes : skill.attributes, { folderName: skill.name, extraFields: Object.values(target.fields).concat(target.hideFromUserField ?? []) });
     if (problems.length) throw new Error(`Internal error: ${skill.name} for ${targetId} would be invalid: ${problems.join('; ')}`);
   }
 
+  if (text === skill.text && (!native || targetId === 'universal')) {
+    // With the notes of an earlier conversion, which are not part of `body`.
+    const safe = preventCommands(skill.fullBody, skill, target, { changes, diagnostics });
+    if (safe !== skill.fullBody) text = skill.text.replace(/\r\n?/g, '\n').slice(0, -skill.fullBody.length) + safe;
+  }
   // "universal" is no host, so another host's folders are out of place there too.
   if (!native || targetId === 'universal') reportHostText(skill, target, diagnostics);
+  if (!native) reportPositional(skill, target, diagnostics);
   const missing = [...new Set(skill.dependencies.map(d => d.name))].filter(n => !included.has(n) && n !== skill.name);
   if (missing.length) diagnostics.push(diagnostic('warning', 'dependency-not-included', `Uses skills that are not part of this export: ${list(missing, 20)}.`, skill.dependencies.filter(d => missing.includes(d.name)).map(d => `SKILL.md:${d.line}`)));
 
@@ -109,12 +116,12 @@ function rewriteTools(skill, target, { changes, diagnostics, notes }) {
     groups.set(key, group);
   }
   for (const { platform, capability, tokens, name, calls } of groups.values()) {
-    const { noun, fallback } = CAPABILITIES[capability];
+    const { noun, fallback } = CAPABILITIES[capability], usually = target.tools[capability]?.usually;
     const owner = PLATFORMS[platform].label;
     const schema = calls.length ? ' Follow its own argument schema, not the one shown.' : '';
     notes.push(name
       ? `${list(tokens.map(code))}: ${owner}'s ${noun}. Use ${code(name)} here.${schema}`
-      : `${list(tokens.map(code))}: ${owner}'s ${noun}. Use the equivalent here${fallback ? `; if there is none, ${fallback}` : ''}.${schema}`);
+      : `${list(tokens.map(code))}: ${owner}'s ${noun}. Use the equivalent here${usually ? `, usually ${code(usually)}` : ''}${fallback ? `; if there is none, ${fallback}` : ''}.${schema}`);
     if (calls.length) diagnostics.push(diagnostic('warning', 'tool-call', `${list(tokens)} is shown with ${owner} arguments, which other hosts do not accept. A note explains this to the agent; rewriting the example is better.`, calls));
     diagnostics.push(diagnostic('info', 'tool-note', name ? `${list(tokens)} was left as written where a rename would not be safe; a note names ${name}.` : `${target.label} has no documented name for a ${noun}; a note explains ${list(tokens)}.`));
   }
@@ -122,17 +129,21 @@ function rewriteTools(skill, target, { changes, diagnostics, notes }) {
 }
 
 /**
- * Claude Code runs !`command` while it loads a skill. In a skill from anywhere
- * else that was ordinary text, and it has to stay ordinary text. By its
- * documentation, "!" counts at the start of a line or after whitespace, so the
- * end of `assert!` is not a command.
+ * Text that was harmless where it was written must not run where it is going.
+ * Commands of a Claude Code skill are included: that host asks before it runs
+ * one, and another may not.
  */
-function disarmCommands(text, target, { changes, diagnostics }) {
-  let count = 0;
-  const safe = text.replace(/(?<=^|\s)!(?=`)|(?<=^[ \t]*`{3,}[ \t]*)!/gm, () => { count++; return ''; });
-  if (!count) return text;
-  changes.push({ type: 'command-disarmed', count });
-  diagnostics.push(diagnostic('warning', 'command-disarmed', `${target.label} would run ${count} command(s) written as !\`command\` while loading the skill. The "!" was removed, so they stay text. If they are meant to run, pass --source ${target.id}.`));
+function preventCommands(text, skill, target, { changes, diagnostics }) {
+  const mode = target.expands?.commands;
+  if (!mode) return text;
+  const { text: safe, spans, altered } = disarm(text, mode);
+  if (safe === text) return text;
+  const where = target.id === 'universal' ? 'Some hosts' : target.label;
+  changes.push({ type: 'command-disarmed', count: spans + altered });
+  // Not every match was meant as a command, but this shape was.
+  const intended = /(?:^|\s)!`[^`\s]/m.test(text) && !skill.substitutions.some(s => s.kind === 'command');
+  if (altered || intended) diagnostics.push(diagnostic('warning', 'command-disarmed', `${where} would run text that follows "!\`" while loading the skill. It was changed so that it stays text${altered ? `, ${altered} time(s) inside code, which now differs by a space or a "!"` : ''}.${intended && target.id !== 'universal' ? ` If it is meant to run, pass --source ${target.id}.` : ''}`));
+  else diagnostics.push(diagnostic('info', 'command-disarmed', `${where} would run text that follows "!\`" while loading the skill. ${spans} code span(s) got wider delimiters, which read the same and do not run.`));
   return safe;
 }
 
@@ -140,25 +151,34 @@ function explainSubstitutions(skill, target, { diagnostics, notes }) {
   const of = kind => skill.substitutions.filter(s => s.kind === kind);
   const names = kind => list(of(kind).map(s => code(s.token)), 6);
   const adapted = (kind, note, message) => {
-    if (!of(kind).length) return;
+    if (!of(kind).length || target.expands?.[kind] === 'always') return;
     notes.push(note());
     diagnostics.push(diagnostic('info', 'placeholder', message, of(kind).map(where)));
   };
-  adapted('arguments', () => {
+  if (target.expands?.arguments !== 'always') adapted('arguments', () => {
     const named = skill.policy.argumentNames.length ? ` Named arguments, in order: ${skill.policy.argumentNames.join(', ')}.` : '';
+    // Written out, a placeholder would be filled in inside this very sentence.
+    if (target.expands?.arguments) return `A dollar sign followed by ARGUMENTS, a number or an argument name stands for the text the user gave with the request, unless it is filled in already.${named} Ask if it is missing.`;
     return `${names('arguments')}: replace with the text the user gave with the request.${named} Ask if it is missing.`;
-  }, `${target.label} does not fill in skill arguments; a note tells the agent to do it.`);
+  }, `${target.label} does not ${target.expands?.arguments ? 'always ' : ''}fill in skill arguments; a note tells the agent to do it.`);
   adapted('skill-dir', () => `${names('skill-dir')}: replace with the absolute path of the folder that holds this SKILL.md.`, `${target.label} does not fill in the skill folder; a note tells the agent to do it.`);
   adapted('project-dir', () => `${names('project-dir')}: replace with the root folder of the user's project.`, `${target.label} does not fill in the project folder; a note tells the agent to do it.`);
   adapted('session', () => `${names('session')}: not provided here. Use a value of your own, such as the current time.`, `${target.label} has no equivalent value; a note tells the agent to choose one.`);
-  if (of('plugin-dir').length) {
+  if (of('plugin-dir').length && target.expands?.['plugin-dir'] !== 'always') {
     notes.push(`${names('plugin-dir')}: this folder belongs to the original plugin and was not exported. Tell the user before a step that needs it.`);
     diagnostics.push(diagnostic('warning', 'plugin-files', 'Uses files of the plugin that contained the skill. They are outside the skill folder and were not exported.', of('plugin-dir').map(where)));
   }
   if (of('command').length) {
     notes.push('A code span or block marked with an exclamation mark holds a command whose output was meant to appear there. It has not been run. Run it yourself if it is needed and permitted.');
-    diagnostics.push(diagnostic('warning', 'dynamic-command', `Commands that Claude Code runs while loading the skill are plain text in ${target.label}.`, of('command').map(where)));
+    diagnostics.push(diagnostic('warning', 'dynamic-command', `Commands that ${skill.source.platform ? PLATFORMS[skill.source.platform].label : 'the original host'} runs while loading the skill are plain text in ${target.label}.`, of('command').map(where)));
   }
+}
+
+/** OpenCode fills in $1 everywhere, so a shell or awk example loses it. There is no way to escape it. */
+function reportPositional(skill, target, diagnostics) {
+  if (target.expands?.arguments !== 'when-started' || target.id === 'universal') return;
+  const lines = skill.body.split('\n').flatMap((line, i) => (/\$\d/.test(line) ? [`SKILL.md:${skill.bodyLine + i}`] : []));
+  if (lines.length) diagnostics.push(diagnostic('warning', 'positional-placeholder', `${target.label} replaces $1, $2 and so on when the user starts the skill, inside code as well. Move the code into a file of the skill to keep it intact.`, lines.slice(0, 20)));
 }
 
 /** Carry invocation, permission and execution settings over, or say what was lost. */

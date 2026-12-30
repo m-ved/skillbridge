@@ -9,7 +9,7 @@ metadata:
 **Compatibility notes** (converted from Claude Code)
 
 - `AskUserQuestion`: Claude Code's user-question tool. Use the equivalent here; if there is none, ask the user in your reply and wait for the answer.
-- `$ARGUMENTS`: replace with the text the user gave with the request. Ask if it is missing.
+- A dollar sign followed by ARGUMENTS, a number or an argument name stands for the text the user gave with the request, unless it is filled in already. Ask if it is missing.
 - `${CLAUDE_SKILL_DIR}`: replace with the absolute path of the folder that holds this SKILL.md.
 - Run this skill only if the user explicitly asked for it. Otherwise stop here.
 - `/write-notes`: other skills. Load them by name.

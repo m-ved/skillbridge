@@ -32,7 +32,7 @@ const NOTES = /^\s*<!-- skillbridge:begin -->\n\*\*Compatibility notes\*\* \(con
  *   hooks?: unknown, shell?: unknown, icon?: unknown, color?: unknown
  * }} Policy
  * @typedef {{
- *   name: string, dir: string, description: string, text: string, attributes: object, body: string, bodyLine: number,
+ *   name: string, dir: string, description: string, text: string, attributes: object, fullBody: string, body: string, bodyLine: number,
  *   metadata: { license?: string, compatibility?: string, metadata?: Record<string,string> },
  *   policy: Policy, extras: Record<string, unknown>,
  *   source: { platform: string | null, candidates: string[], evidence: string[] },
@@ -144,9 +144,9 @@ async function buildSkill(item, { tree, dirs, names, plugins, source }) {
   const platforms = detected.candidates;
   const tools = findTools(body, platforms, bodyLine).map(t => ({ ...t, file: 'SKILL.md' }));
   const substitutionOptions = { argumentNames: policy.argumentNames, takesArguments: policy.argumentHint !== undefined };
-  // Only Claude Code defines these placeholders. In a skill that shows no other
-  // sign of it, "$1" and "!`x`" are ordinary text.
-  const substitutes = platforms.some(id => PLATFORMS[id].substitutions);
+  // Few hosts define placeholders. In a skill that shows no sign of one of them,
+  // "$1" and "!`x`" are ordinary text.
+  const substitutes = platforms.some(id => id !== 'universal' && PLATFORMS[id].expands);
   const substitutions = substitutes ? findSubstitutions(body, { firstLine: bodyLine, ...substitutionOptions }).map(s => ({ ...s, file: 'SKILL.md' })) : [];
   const hostText = findHostText(body, bodyLine).map(h => ({ ...h, file: 'SKILL.md' }));
   for (const file of files) {
@@ -178,7 +178,7 @@ async function buildSkill(item, { tree, dirs, names, plugins, source }) {
   else if (license.restricted) diagnostics.push(diagnostic('warning', 'license-restricted', `The license (${license.id}, from ${license.source}) may restrict modification or redistribution. Read it before sharing the output.`));
 
   return {
-    name, dir, description, text, attributes, body, bodyLine, metadata, policy, extras, source: detected, tools, substitutions, hostText,
+    name, dir, description, text, attributes, fullBody: item.body, body, bodyLine, metadata, policy, extras, source: detected, tools, substitutions, hostText,
     dependencies: [...references.skills, ...mentions.found].sort((a, b) => a.line - b.line), externalSkills: mentions.unknown,
     files, earlierNotes, license, inheritedLicense, diagnostics
   };

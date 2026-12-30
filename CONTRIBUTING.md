@@ -10,7 +10,7 @@ Good first contributions:
 
 - **Correct a platform file** when a product renames a tool or adds a setting. See [docs/adapters.md](docs/adapters.md).
 - **Report a skill that converts badly**, with a link or a minimal copy, and what you expected.
-- **Run `npm run verify:hosts`** with an agent we have not checked, or add one.
+- **Run `npm run verify:hosts`** on another system or agent version, or add an agent. It is free and does not touch your own configuration.
 
 ## Expectations
 
