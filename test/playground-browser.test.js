@@ -391,10 +391,14 @@ test('it fits a phone, follows the system colours, and can be used without a mou
   // The names in the picture at the top are never cut in two, at any width.
   const sized = await visit(null), cut = [];
   const overlapping = `(() => { const boxes = [...document.querySelectorAll('#form button, #form .chip, #form legend, #source')].filter(e => e.offsetParent).map(e => [e.innerText || e.id, e.getBoundingClientRect()]), found = []; for (const [i, [a, p]] of boxes.entries()) for (const [b, q] of boxes.slice(i + 1)) if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) found.push(a + ' / ' + b); return found; })()`;
-  for (let width = 330; width <= 1300; width += 30) {
-    await sized.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: width < 700 });
-    if (!await sized.run(`document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.scene')].every(s => s.scrollWidth <= s.clientWidth && s.querySelector('code').scrollWidth <= s.querySelector('code').clientWidth)`)) cut.push(width);
-    assert.deepEqual(await sized.run(overlapping), [], `controls lie on each other at ${width}`);
+  // With three platforms, and with all, whose names need more room than any window has.
+  for (const all of [false, true]) {
+    if (all) { await press(sized, 'Select all'); await sized.until(`document.querySelectorAll('thead th').length === ${TARGETS.length + 1} && !document.getElementById('results').inert`); }
+    for (let width = 330; width <= 1300; width += 30) {
+      await sized.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: width < 700 });
+      if (!await sized.run(`document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.scene')].every(s => s.scrollWidth <= s.clientWidth && s.querySelector('code').scrollWidth <= s.querySelector('code').clientWidth)`)) cut.push(`${width}${all ? ' with all' : ''}`);
+      assert.deepEqual(await sized.run(overlapping), [], `controls lie on each other at ${width}`);
+    }
   }
   assert.deepEqual(cut, []);
   const page = await visit(null);
