@@ -81,8 +81,22 @@ GitHub allows 60 requests an hour to visitors without an account, and one check 
 
 CI runs both with Chrome on Linux, macOS and Windows. Not tested: Firefox and Safari, and screen readers with a person.
 
-## If it is ever published
+## Publishing
 
-That is a separate decision of the maintainer. `playground/dist` can be put on any host for static files. A host that can send headers should add `frame-ancestors 'none'`, which a page cannot set for itself.
+**Not published.** That is a decision of the maintainer. The page would be at `https://m-ved.github.io/skillbridge/`, and it works below such an address: 121 files with 484 KB, no server, no costs on GitHub Pages for a public repository.
+
+[The workflow](../.github/workflows/playground.yml) runs only when somebody starts it by hand on `main`. It runs all tests first, with the comparison in a real browser, and publishes only what they passed. Merging or pushing never publishes.
+
+Before the first time:
+
+1. Try the page in Firefox and Safari. Only Chrome has been tested.
+2. In the settings of the repository, under **Pages**, choose **GitHub Actions** as the source.
+3. Under **Environments > github-pages**, add yourself as a required reviewer, so that every publication needs your approval.
+4. Start the workflow, open the address, and check one of the examples.
+5. Then link it from the README and the description of the repository.
+
+To take it back, choose **Unpublish site** under **Pages**. To return to an older version, revert the commit and start the workflow again.
+
+Two things differ from a server of our own. GitHub Pages cannot send `frame-ancestors`, so another website could show the page in a frame. There is no account and nothing to click by mistake, so little could come of it. And GitHub logs the visits, as for every page it hosts, although the playground itself counts nothing.
 
 Not planned for now: private repositories, uploads, editing, saved results.
