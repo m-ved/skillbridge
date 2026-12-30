@@ -48,13 +48,17 @@ export async function collect(base) {
 }
 
 /** A variable with a value, or a key in one of the common forms. An agent can read the variables of other programs. */
-export const CREDENTIAL = /\b[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?)[A-Z0-9_]*=[^\s"'\\$<]{8,}|\bsk-[A-Za-z0-9_-]{20,}|\bgh[opsu]_[A-Za-z0-9]{30,}|\bgithub_pat_\w{30,}|\bAKIA[A-Z0-9]{16}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/gi;
+export const CREDENTIAL = /\b[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?)[A-Z0-9_]*=[^\s"'\\$<]{8,}|\bsk-[A-Za-z0-9_-]{20,}|\bgh[opsu]_[A-Za-z0-9]{30,}|\bgithub_pat_\w{30,}|\bAKIA[A-Z0-9]{16}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----/gi;
+// Removed as a whole and first, or a variable that holds one would lose only its beginning.
+const PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/gi;
+
+const REMOVED = '<removed: looks like a credential>';
 
 /** A function that takes the places and secrets of this machine out of a text. */
 export function cleaner({ base, secrets = [], home = os.homedir() }) {
   // The longest first, because one can be part of another.
   const names = [[base, '<run>'], [base.replace(/^\/private/, ''), '<run>'], [home, '<home>'], ...secrets.filter(Boolean).map(s => [s, '<removed>'])].sort((a, b) => b[0].length - a[0].length);
-  return text => names.reduce((result, [from, to]) => result.replaceAll(from, to), text).replace(CREDENTIAL, '<removed: looks like a credential>');
+  return text => names.reduce((result, [from, to]) => result.replaceAll(from, to), text).replace(PRIVATE_KEY, REMOVED).replace(CREDENTIAL, REMOVED);
 }
 
 /** What the agent said and did, in order. Every request repeats the ones before, so each step is taken once. */

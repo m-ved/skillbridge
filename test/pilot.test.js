@@ -246,7 +246,7 @@ test('evidence: what the agent did is kept once and in order, without places or 
   for (const secret of ['DEMO_TOKEN=synthetic-example', 'sk-proj-' + 'a1'.repeat(15)]) assert.deepEqual([1, 2].map(() => clean(`note ${secret} end`)), Array(2).fill('note <removed: looks like a credential> end'));
   const pem = '-----BEGIN PRIVATE KEY-----\nSYNTHETIC-PAYLOAD\n-----END PRIVATE KEY-----';
   assert.equal(clean(`a ${pem} b`), 'a <removed: looks like a credential> b');
-  assert.ok(!clean(pem.slice(0, 40)).includes('SYNTH'), 'also if the end was cut off');
+  for (const text of [`PRIVATE_KEY=${pem}`, `MY_SECRET="${pem}" OTHER_TOKEN=abcdefghij`, `${pem}\n${pem}`, pem.replaceAll('PRIVATE', 'OPENSSH PRIVATE'), pem.replaceAll('\n', '\\n'), pem.slice(0, 40)]) assert.ok(!/SYNTH|abcdefghij/.test(clean(text)), text);
   assert.equal(clean('- 37 tests were added this week.'), '- 37 tests were added this week.');
   assert.ok(steps([JSON.stringify({ input: [{ ...result, output: 'x'.repeat(50_000) }] })])[0].output.length < 5_000);
 });
