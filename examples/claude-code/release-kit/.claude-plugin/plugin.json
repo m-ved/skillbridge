@@ -1,0 +1,5 @@
+{
+  "name": "release-kit",
+  "description": "Example plugin with two skills that depend on each other.",
+  "version": "1.0.0"
+}
