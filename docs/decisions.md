@@ -2,9 +2,15 @@
 
 Newest first. Add an entry when a choice would otherwise look arbitrary to the next maintainer.
 
+## 16. The pilot compares with native skills, behind a meter
+
+A converted skill that fails says little by itself: the model may fail at the task as well. So every situation also runs with skills written by hand for the agent. The criteria are files, tags and markers, and a scripted bad performance has to fail each scenario before a live run makes sense.
+
+Limits that depend on the agent are not limits. A proxy of our own holds the key, forwards one address and stops at a number. The agent keeps the full isolation, because the proxy is all it has to reach.
+
 ## 15. The harness enforces isolation and proves it first
 
-An empty home folder keeps an agent from finding accounts, not from using the network. Four of seven agents tried to reach other hosts as soon as anyone looked. Enforcement comes from the operating system, and a probe has to fail at breaking out before any agent starts, because a rule that looks right may not be: the first version of ours was open to every outside address.
+An empty home folder keeps an agent from finding accounts, not from using the network. Four of seven agents tried to reach other hosts as soon as anyone looked. Enforcement comes from the operating system, and a canary has to fail at breaking out before every start, under the rules of that start, because a rule that looks right may not be. Earlier versions of ours were open to every outside address, to every service on this machine, and to a browser started on request.
 
 The enforcement exists for macOS only. Rather than pretend otherwise, the harness refuses to run elsewhere unless told to. Tests in CI cover the rules on macOS and the refusal on the other systems.
 

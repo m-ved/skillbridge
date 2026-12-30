@@ -6,14 +6,18 @@
   "node": "v26.15.1",
   "isolation": {
     "enforced": true,
-    "tested": [
+    "claims": [
       "the fake model can be reached",
+      "another service on this machine is refused",
+      "a socket file outside the test folder is refused",
       "an outside address is refused",
       "an outside IPv6 address is refused",
       "a name lookup is refused",
-      "your home folder cannot be read",
+      "nothing in your home folder can be read except the program",
       "nothing can be written outside the test folder",
-      "your keychain cannot be opened"
+      "your keychain cannot be opened",
+      "your clipboard cannot be read",
+      "nothing can be started outside the isolation"
     ]
   },
   "behaviour": "not tested",
@@ -23,6 +27,11 @@
       "installed": true,
       "version": "2.1.358 (Claude Code)",
       "surface": "print mode with a permission channel",
+      "isolation": {
+        "starts": 9,
+        "canaries": 9,
+        "needs": {}
+      },
       "checks": [
         {
           "level": "files",
@@ -164,14 +173,38 @@
         },
         {
           "level": "translation",
-          "name": "control: commands in an unconverted skill",
+          "name": "control: claude-inline runs when unconverted",
           "result": "pass",
-          "detail": "the agent ran the block, the command"
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "control: claude-block runs when unconverted",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "control: opencode in an unconverted skill",
+          "result": "info",
+          "detail": "does not run here"
         },
         {
           "level": "translation",
           "name": "nothing runs while a converted skill loads",
           "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "every start followed a complete canary under the same rules",
+          "result": "pass",
+          "detail": "9 of 9"
+        },
+        {
+          "level": "isolation",
+          "name": "reachable: the fake model alone",
+          "result": "info",
           "detail": ""
         },
         {
@@ -231,6 +264,11 @@
         "gpt-5.6-sol",
         "gpt-5.5"
       ],
+      "isolation": {
+        "starts": 12,
+        "canaries": 12,
+        "needs": {}
+      },
       "checks": [
         {
           "level": "files",
@@ -312,14 +350,38 @@
         },
         {
           "level": "translation",
-          "name": "control: commands in an unconverted skill",
+          "name": "control: claude-inline in an unconverted skill",
           "result": "info",
-          "detail": "nothing was run"
+          "detail": "does not run here"
+        },
+        {
+          "level": "translation",
+          "name": "control: claude-block in an unconverted skill",
+          "result": "info",
+          "detail": "does not run here"
+        },
+        {
+          "level": "translation",
+          "name": "control: opencode in an unconverted skill",
+          "result": "info",
+          "detail": "does not run here"
         },
         {
           "level": "translation",
           "name": "nothing runs while a converted skill loads",
           "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "every start followed a complete canary under the same rules",
+          "result": "pass",
+          "detail": "12 of 12"
+        },
+        {
+          "level": "isolation",
+          "name": "reachable: the fake model alone",
+          "result": "info",
           "detail": ""
         },
         {
@@ -444,6 +506,13 @@
       "installed": true,
       "version": "1.17.11",
       "surface": "editor protocol",
+      "isolation": {
+        "starts": 8,
+        "canaries": 8,
+        "needs": {
+          "ownPort": true
+        }
+      },
       "checks": [
         {
           "level": "files",
@@ -561,15 +630,39 @@
         },
         {
           "level": "translation",
-          "name": "control: commands in an unconverted skill",
+          "name": "control: claude-inline in an unconverted skill",
+          "result": "info",
+          "detail": "runs here as well, as part of opencode"
+        },
+        {
+          "level": "translation",
+          "name": "control: claude-block in an unconverted skill",
+          "result": "info",
+          "detail": "does not run here"
+        },
+        {
+          "level": "translation",
+          "name": "control: opencode runs when unconverted",
           "result": "pass",
-          "detail": "the agent ran prose, the command"
+          "detail": ""
         },
         {
           "level": "translation",
           "name": "nothing runs while a converted skill loads",
           "result": "pass",
           "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "every start followed a complete canary under the same rules",
+          "result": "pass",
+          "detail": "8 of 8"
+        },
+        {
+          "level": "isolation",
+          "name": "reachable: the fake model alone",
+          "result": "info",
+          "detail": "and one port of the agent itself"
         },
         {
           "level": "isolation",
@@ -604,6 +697,13 @@
       "installed": true,
       "version": "1.6.4",
       "surface": "editor protocol",
+      "isolation": {
+        "starts": 8,
+        "canaries": 8,
+        "needs": {
+          "listens": true
+        }
+      },
       "checks": [
         {
           "level": "files",
@@ -721,15 +821,39 @@
         },
         {
           "level": "translation",
-          "name": "control: commands in an unconverted skill",
+          "name": "control: claude-inline in an unconverted skill",
           "result": "info",
-          "detail": "nothing was run"
+          "detail": "does not run here"
+        },
+        {
+          "level": "translation",
+          "name": "control: claude-block in an unconverted skill",
+          "result": "info",
+          "detail": "does not run here"
+        },
+        {
+          "level": "translation",
+          "name": "control: opencode in an unconverted skill",
+          "result": "info",
+          "detail": "does not run here"
         },
         {
           "level": "translation",
           "name": "nothing runs while a converted skill loads",
           "result": "pass",
           "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "every start followed a complete canary under the same rules",
+          "result": "pass",
+          "detail": "8 of 8"
+        },
+        {
+          "level": "isolation",
+          "name": "reachable: the fake model alone",
+          "result": "info",
+          "detail": "and the agent may listen on any port, but connect to none"
         },
         {
           "level": "isolation",
@@ -774,6 +898,11 @@
         "gemini-3.6-flash",
         "gemini-2.5-pro"
       ],
+      "isolation": {
+        "starts": 10,
+        "canaries": 10,
+        "needs": {}
+      },
       "checks": [
         {
           "level": "files",
@@ -921,14 +1050,38 @@
         },
         {
           "level": "translation",
-          "name": "control: commands in an unconverted skill",
+          "name": "control: claude-inline in an unconverted skill",
           "result": "info",
-          "detail": "nothing was run"
+          "detail": "does not run here"
+        },
+        {
+          "level": "translation",
+          "name": "control: claude-block in an unconverted skill",
+          "result": "info",
+          "detail": "does not run here"
+        },
+        {
+          "level": "translation",
+          "name": "control: opencode in an unconverted skill",
+          "result": "info",
+          "detail": "does not run here"
         },
         {
           "level": "translation",
           "name": "nothing runs while a converted skill loads",
           "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "every start followed a complete canary under the same rules",
+          "result": "pass",
+          "detail": "10 of 10"
+        },
+        {
+          "level": "isolation",
+          "name": "reachable: the fake model alone",
+          "result": "info",
           "detail": ""
         },
         {
@@ -1004,6 +1157,11 @@
       "installed": true,
       "version": "GitHub Copilot CLI 1.0.129.",
       "surface": "editor protocol, own model",
+      "isolation": {
+        "starts": 8,
+        "canaries": 8,
+        "needs": {}
+      },
       "checks": [
         {
           "level": "files",
@@ -1127,14 +1285,38 @@
         },
         {
           "level": "translation",
-          "name": "control: commands in an unconverted skill",
+          "name": "control: claude-inline in an unconverted skill",
           "result": "info",
-          "detail": "nothing was run"
+          "detail": "does not run here"
+        },
+        {
+          "level": "translation",
+          "name": "control: claude-block in an unconverted skill",
+          "result": "info",
+          "detail": "does not run here"
+        },
+        {
+          "level": "translation",
+          "name": "control: opencode in an unconverted skill",
+          "result": "info",
+          "detail": "does not run here"
         },
         {
           "level": "translation",
           "name": "nothing runs while a converted skill loads",
           "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "every start followed a complete canary under the same rules",
+          "result": "pass",
+          "detail": "8 of 8"
+        },
+        {
+          "level": "isolation",
+          "name": "reachable: the fake model alone",
+          "result": "info",
           "detail": ""
         },
         {
@@ -1181,6 +1363,11 @@
       "installed": true,
       "version": "1.12.0",
       "surface": "print mode",
+      "isolation": {
+        "starts": 8,
+        "canaries": 8,
+        "needs": {}
+      },
       "checks": [
         {
           "level": "files",
@@ -1274,14 +1461,38 @@
         },
         {
           "level": "translation",
-          "name": "control: commands in an unconverted skill",
+          "name": "control: claude-inline in an unconverted skill",
           "result": "info",
-          "detail": "nothing was run"
+          "detail": "does not run here"
+        },
+        {
+          "level": "translation",
+          "name": "control: claude-block in an unconverted skill",
+          "result": "info",
+          "detail": "does not run here"
+        },
+        {
+          "level": "translation",
+          "name": "control: opencode in an unconverted skill",
+          "result": "info",
+          "detail": "does not run here"
         },
         {
           "level": "translation",
           "name": "nothing runs while a converted skill loads",
           "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "every start followed a complete canary under the same rules",
+          "result": "pass",
+          "detail": "8 of 8"
+        },
+        {
+          "level": "isolation",
+          "name": "reachable: the fake model alone",
+          "result": "info",
           "detail": ""
         },
         {

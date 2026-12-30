@@ -12,7 +12,8 @@ This project follows [Semantic Versioning](https://semver.org). Before 1.0, mino
 - `disable-model-invocation` is kept on every target: natively, in Codex's `agents/openai.yaml`, or as guard text with a warning.
 - Tool names, supported settings and skill folders for each target, with their sources.
 - Findings for bundled documents, files outside the skill, missing skills, licenses, credentials, hidden characters and piped downloads.
-- `npm run verify:hosts` checks converted skills in seven agents against a fake model, and records evidence. On macOS, the system enforces that they reach nothing else.
+- `npm run verify:hosts` checks converted skills in seven agents against a fake model, and records evidence. On macOS, the system enforces that they reach nothing else, and a canary proves it before every start.
+- `npm run pilot` rehearses a small behaviour pilot in Codex. It has not been run with a real model.
 
 ### Changed
 

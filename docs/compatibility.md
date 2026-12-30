@@ -31,9 +31,11 @@ Recorded on macOS on 2026-12-30. [evidence/compatibility.json](evidence/compatib
 
 ## How the check works
 
-`npm run verify:hosts` starts each installed agent and points it at a fake model on the same machine. The fake model records the request and answers "ok". That request is what a real model would have seen: which skills are listed, with which text, and which tools exist. There are no model calls and no costs.
+`npm run verify:hosts` starts each installed agent and points it at a fake model on the same machine. The fake model records the request and answers "ok". That request is what a real model would have seen: which skills are listed, with which text, and which tools exist. There are no model calls and no costs. [pilot.md](pilot.md) describes the prepared next step with a real model.
 
-It installs two converted collections: [release-kit](../examples/claude-code/release-kit), written for Claude Code, and [flow-kit](../test/fixtures/flow-kit), a Cursor collection in the style of pstack. Together they have skills that call each other, manual-only skills, arguments, a script and tool names. Unconverted control skills show what an agent does by itself. Where an agent is known to run commands, its control has to run them, or the check fails because it would prove nothing.
+It installs two converted collections: [release-kit](../examples/claude-code/release-kit), written for Claude Code, and [flow-kit](../test/fixtures/flow-kit), a Cursor collection in the style of pstack. Together they have skills that call each other, manual-only skills, arguments, a script and tool names. Unconverted control skills show what an agent does by itself. Each known way to run a command while loading has a control of its own: where it is known to work, that control has to run, and where not, it has to be loaded without running. Otherwise the check fails, because it would prove nothing.
+
+A manual-only skill counts as guarded only if the complete sentence that SkillBridge writes stands at the start of the description of that very entry. A list that cannot be read with certainty counts as exposed.
 
 Agents that are not installed can be put into a folder of their own and used from there:
 
@@ -51,16 +53,30 @@ Two different things are easily confused:
 | | Environment isolation | Enforced isolation |
 | --- | --- | --- |
 | What it is | An empty home folder and ten harmless variables | Rules of the operating system for the agent and everything it starts |
-| Your keys and settings | are not found | cannot be read: home folder and keychain are refused |
-| The internet | **is not blocked** | is refused, including name lookups; only this machine can be reached |
+| Your keys and settings | are not found | cannot be read: home folder, keychain and clipboard are refused |
+| The internet | **is not blocked** | is refused, including name lookups and starting a browser |
+| Other services on this machine | can be reached | are refused, except the fake model |
 | Files elsewhere | can be changed | cannot be changed outside the test folder |
 | Holds if the agent goes looking | no | yes |
 
-The harness uses both. Before the first agent starts, a small program tries to break out in seven ways, and the harness stops if it succeeds. This is not a formality: the first version of the rules allowed connections to outside addresses, and that program found it. The fake model also reports any key other than the fake one, and serves as the proxy, so that attempts to reach other hosts are recorded.
+The harness uses both. **Before every single start of an agent**, a canary runs under the same rules, with the same exceptions, and tries to break out in ten ways. The agent starts only if the canary ran to its end, gave a complete result, and every claim holds. A refusal has to come from the system, so that a machine without network does not pass by accident. Tests cut a hole of each kind into the rules and check that the canary notices.
 
-**The enforcement works on macOS only**, through `sandbox-exec`. On other systems the harness refuses to start agents. Use a container or machine without network and accounts there, and pass `--without-enforcement`.
+This is not a formality. The canary, or the work on it, found four holes in earlier versions of the rules: connections to outside addresses, connections to every service on this machine, rules stored where an agent could change them, and starting other programs, which could have opened a web page in a browser outside the isolation.
 
-What the enforcement does not cover: other programs listening on this machine can be reached, and files outside your home folder can be read. The agents that were installed for a test are third-party software, and the isolation applies while the harness runs them, not to `npm install`.
+The fake model also reports any key other than the fake one, and serves as the proxy, so that attempts to reach other hosts are recorded.
+
+**Exceptions**, each only for the agent that needs it:
+
+- Its own program can be read, although it lies in the home folder: one file, or its package folder.
+- OpenCode runs a server for itself. It gets one port, chosen by the harness, that it may open and reach.
+- Antigravity runs a server on a port that cannot be chosen. It may listen on any port of this machine, but still connect only to the fake model.
+
+**What remains:**
+
+- The enforcement works on macOS only, through `sandbox-exec`, which Apple has marked as deprecated. On other systems the harness refuses to start agents. Use a container or machine without network and accounts there, and pass `--without-enforcement`. Evidence cannot be recorded that way.
+- Files outside your home folder can be read, for example in `/tmp` and `/Applications`. Names, sizes and dates of files in your home folder can be read if their path is known, but not their content.
+- The rules name what is refused. System services that nobody thought of are not covered, so this is a strong barrier against accidents and curiosity, not a promise against an attacker with a new idea.
+- Software that is installed for a test runs `npm install` outside the isolation.
 
 **Correction.** The first version of this check had environment isolation only, and its description said that nothing left the machine. That was wrong. With enforcement, Codex was seen trying to reach `chatgpt.com`, `ab.chatgpt.com`, `github.com` and `api.github.com`, OpenCode `models.dev` and `registry.npmjs.org`, and Antigravity and Gemini CLI `play.googleapis.com`. In the first version, nothing stopped such requests. The agents had an empty home folder and a fake key, and the model requests that were recorded went to the fake model, but nothing proves that no other request succeeded.
 

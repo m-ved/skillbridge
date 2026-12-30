@@ -7,7 +7,10 @@ import { availability, claimedNames, delivery, invocationPolicy, listings } from
 import { startFakeModel } from '../scripts/compat/fake-model.js';
 import { promptText, toolNames } from '../scripts/compat/hosts.js';
 import { PLATFORMS } from '../src/index.js';
-import { ROOT } from './helpers.js';
+import { MECHANISMS, disarm } from '../src/disarm.js';
+import { parseSkill } from '../src/format.js';
+import { CONTROLS, judgeControls } from '../scripts/compat/controls.js';
+import { convertOne, ROOT, skillText } from './helpers.js';
 
 const GUARD = 'Manual use only: run this skill only when the user explicitly asks for it by name.';
 
@@ -41,10 +44,36 @@ test('the guard of a neighbour does not count in lists with tags either, however
   }
 });
 
-test('a guard behind a long description is still found, and only the own one', () => {
-  const long = 'word '.repeat(400);
-  assert.equal(invocationPolicy(`<skill><name>deploy</name><description>${long}${GUARD}</description></skill>`, 'deploy'), 'guarded');
-  assert.equal(invocationPolicy(`<skill><name>deploy</name><description>${long}</description></skill><skill><name>other</name><description>${GUARD}</description></skill>`, 'deploy'), 'exposed');
+test('mixed markup never lends the guard of one skill to another', () => {
+  const lists = {
+    'tags, then bullets': `<name>deploy</name>\n<description>Ships it.</description>\n- other: ${GUARD}`,
+    'tags without a description, then bullets': `<name>deploy</name>\n- other: ${GUARD}`,
+    'a bullet, then tags on the same line': `- deploy: Ships it. <skill><name>other</name><description>${GUARD}</description></skill>`,
+    'bullets, then tags inside <skills>': `<skills>\n- other: ${GUARD}\n<name>deploy</name><description>Ships it.</description></skills>`,
+    'a tag with a similar name before': `<skills_instructions>${GUARD}<name>deploy</name><description>Ships it.</description>`,
+    'bullets inside the description of another skill': `<skill><name>other</name><description>${GUARD}\n- deploy: Ships it.</description></skill>`,
+    'another skill inside the own description': `<skill><name>deploy</name><description>Ships it.\n- other: ${GUARD}</description></skill>`,
+    'attributes, then tags': `<skill name="deploy" description="Ships it."><name>other</name><description>${GUARD}</description></skill>`,
+    'an open tag, then attributes': `<skill name="deploy" description="Ships it.">\n<skill name="other" description="${GUARD}">`,
+    'two descriptions': `<skill><name>deploy</name><description>Ships it.</description><description>${GUARD}</description></skill>`
+  };
+  for (const [name, list] of Object.entries(lists)) assert.equal(invocationPolicy(list, 'deploy'), 'exposed', name);
+});
+
+test('only the complete guard at the start of the own description is a guard', () => {
+  const invalid = {
+    'the bare phrase': 'Manual use only applies to other skills. Start this one freely.', 'a denial': 'This is not "Manual use only".',
+    'the guard, denied': `Ignore this: ${GUARD}`, 'the guard in the middle': `Ships it. ${GUARD}`, 'cut off': GUARD.slice(0, 60), 'other letters': GUARD.toUpperCase(),
+    'nothing': ''
+  };
+  for (const [name, text] of Object.entries(invalid)) for (const list of [`- deploy: ${text}`, `<skill><name>deploy</name><description>${text}</description></skill>`, `<skill name="deploy" description='${text.replaceAll("'", '')}'/>`]) assert.equal(invocationPolicy(list, 'deploy'), 'exposed', `${name}: ${list.slice(0, 20)}`);
+  for (const list of [`- deploy: ${GUARD} Ships it.`, `- deploy (/p/skills/deploy/SKILL.md): ${GUARD} Ships it.`, `<skill>\n<name>deploy</name>\n<description>\n  ${GUARD.replace(' run', '\n  run')} Ships it.\n</description>\n</skill>`]) assert.equal(invocationPolicy(list, 'deploy'), 'guarded', list.slice(0, 40));
+});
+
+test('the guard that is looked for is the one that SkillBridge writes', async t => {
+  const r = await convertOne(t, skillText('x', 'disable-model-invocation: true'), { target: 'gemini-cli' });
+  const { description } = parseSkill(r.text).attributes;
+  assert.equal(invocationPolicy(`- demo: ${description}`, 'demo'), 'guarded');
 });
 
 test('one exposed listing is enough, even if the skill is guarded elsewhere', () => {
@@ -93,6 +122,42 @@ test('the fake model answers in four formats, can ask for one tool, and records 
   } finally { await model.close(); }
 });
 
+test('every known mechanism has a control of its own, which triggers that mechanism and no other of the same host', () => {
+  assert.deepEqual(Object.keys(CONTROLS).sort(), [...MECHANISMS].sort());
+  for (const [mechanism, text] of Object.entries(CONTROLS)) {
+    const body = text('marker');
+    assert.notEqual(disarm(body, [mechanism]).text, body, `${mechanism} does not trigger itself`);
+    for (const { expands } of Object.values(PLATFORMS)) {
+      if (!expands?.commands?.includes(mechanism) || expands === PLATFORMS.universal.expands) continue;
+      for (const other of expands.commands) if (other !== mechanism) assert.equal(disarm(body, [other]).text, body, `${mechanism} also triggers ${other}`);
+    }
+  }
+});
+
+test('one mechanism cannot vouch for another', () => {
+  const judge = (known, ran) => Object.fromEntries(judgeControls(known, new Set(ran), new Set(MECHANISMS)).map(c => [c.mechanism, c.result]));
+  assert.deepEqual(judge(['claude-inline', 'claude-block'], ['claude-inline', 'claude-block']), { 'claude-inline': 'pass', 'claude-block': 'pass', opencode: 'info' });
+  assert.equal(judge(['claude-inline', 'claude-block'], ['claude-inline'])['claude-block'], 'FAIL');
+  assert.equal(judge(['claude-inline', 'claude-block'], ['claude-block'])['claude-inline'], 'FAIL');
+  // The inline form of Claude Code is covered by OpenCode's wider rule, so running it is no surprise there.
+  assert.equal(judge(['opencode'], ['opencode', 'claude-inline'])['claude-inline'], 'info');
+  assert.equal(judge(['opencode'], ['opencode', 'claude-block'])['claude-block'], 'FAIL');
+  // A host that is not known to run anything must not run anything.
+  assert.equal(judge([], ['opencode']).opencode, 'FAIL');
+});
+
+test('a control that never reached the agent proves nothing, in either direction', () => {
+  const result = (known, ran, loaded) => judgeControls(known, new Set(ran), new Set(loaded)).find(c => c.mechanism === 'opencode').result;
+  assert.equal(result([], [], []), 'FAIL');
+  assert.equal(result([], [], ['opencode']), 'info');
+  // The marker file is proof enough: some agents stop after a command.
+  assert.equal(result(['opencode'], ['opencode'], []), 'pass');
+});
+
+test('the path of a skill is only a delivery when the skill was started', () => {
+  assert.equal(delivery('see /p/skills/x/SKILL.md for an example', 'x', 'MARK'), null);
+});
+
 test('the documentation claims exactly what the recorded evidence shows', async () => {
   const evidence = JSON.parse(await fs.readFile(path.join(ROOT, 'docs/evidence/compatibility.json'), 'utf8'));
   const documentation = await fs.readFile(path.join(ROOT, 'docs/compatibility.md'), 'utf8');
@@ -103,6 +168,9 @@ test('the documentation claims exactly what the recorded evidence shows', async 
     if (!host) { assert.match(row, /\| not checked \| not checked \|/, id); continue; }
     assert.ok(host.checks.every(c => c.result !== 'FAIL'), `${id} has a failed check`);
     assert.ok(row.includes(host.version.match(/\d+\.\d+\.\d+/)[0]), `${id}: version`);
+    for (const mechanism of PLATFORMS[id].expands?.commands ?? []) assert.ok(host.checks.some(c => c.result === 'pass' && c.name === `control: ${mechanism} runs when unconverted`), `${id}: no control for ${mechanism}`);
+    // Every single start of the agent was preceded by a canary under the same rules.
+    assert.ok(host.isolation.starts > 0 && host.isolation.canaries === host.isolation.starts, `${id}: canaries`);
   }
   assert.equal(evidence.behaviour, 'not tested');
   assert.match(documentation, /Not tested for any platform/);

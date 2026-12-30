@@ -2,6 +2,9 @@
 //
 // `start` gets { project, home, url, prompt, wrap } and returns the finished process.
 // `wrap` puts a command into the enforced isolation and must be used for every one.
+// `needs` are exceptions from the rule that only the fake model can be reached:
+// `ownPort` for a server of the agent itself on a port that we choose, `listens`
+// for one on a port that nobody can choose, to which it need not connect.
 // `invoke` is what a user types to run a skill, and `load` the tool call with
 // which a model does so, for agents that have no command for it. `variants` are settings under
 // which the agent offers different tools, such as models.
@@ -44,17 +47,19 @@ export const HOSTS = {
     version: ['opencode', '--version'],
     surface: 'editor protocol',
     invoke: (name, args) => `/${name} ${args}`,
-    async start({ project, home, url, prompt, wrap }) {
+    needs: { ownPort: true },
+    async start({ project, home, url, prompt, wrap, ownPort }) {
       const config = path.join(home, 'config', 'opencode');
       await fs.mkdir(config, { recursive: true });
       await fs.writeFile(path.join(config, 'opencode.json'), JSON.stringify({ model: 'fake/fake', provider: { fake: { npm: '@ai-sdk/openai-compatible', options: { baseURL: `${url}/v1`, apiKey: NOT_A_KEY }, models: { fake: {} } } } }));
-      return promptOverAcp(wrap(['opencode', 'acp']), { cwd: project, env: isolatedEnv(home, proxy(url)), prompt });
+      return promptOverAcp(wrap(['opencode', 'acp', '--port', String(ownPort), '--hostname', '127.0.0.1']), { cwd: project, env: isolatedEnv(home, proxy(url)), prompt });
     },
     // The question tool exists only in the terminal interface, which cannot be scripted here.
     unavailable: { question: 'offered only in the terminal interface' }
   },
   antigravity: {
     version: ['agy', '--version'],
+    needs: { listens: true },
     surface: 'editor protocol',
     invoke: (name, args) => `/${name} ${args}`,
     start: ({ project, home, url, prompt, wrap }) => promptOverAcp(wrap(['agy', 'acp']), { cwd: project, env: isolatedEnv(home, { ...proxy(url), GEMINI_API_KEY: NOT_A_KEY, GOOGLE_GEMINI_BASE_URL: url }), prompt, auth: 'gemini-api-key' })
