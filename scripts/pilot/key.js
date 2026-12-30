@@ -3,37 +3,46 @@
 // macOS shows both to every program of the same user, also to one in the
 // sandbox, and no rule of the sandbox can prevent that.
 
+import { StringDecoder } from 'node:string_decoder';
+
 const FORM = /^sk-[A-Za-z0-9_-]{20,}$/;
+
+/** Variables that look like secrets. The agent could read them, wherever they come from. */
+export const secretNames = env => Object.keys(env).filter(name => /key|token|secret|passw|credential/i.test(name)).sort();
 
 /** Ask for the key in a terminal, without showing it. */
 export async function readKey({ input = process.stdin, output = process.stderr } = {}) {
   if (!input.isTTY) throw new Error('The key can only be typed into a terminal, so that it is stored nowhere.');
-  output.write('\nPaste the key and press Return. It is not shown: ');
+  const before = !!input.isRaw, cancelled = () => new Error('Cancelled. Nothing was sent.');
+  let listeners = {}, key;
+  // First stop showing what is typed, then ask.
   input.setRawMode(true);
-  input.setEncoding('utf8');
-  let key = '';
   try {
     key = await new Promise((resolve, reject) => {
+      const decoder = new StringDecoder('utf8');
       let typed = '';
-      input.on('data', chunk => {
-        // Terminals can put marks around what is pasted.
-        for (const char of chunk.replace(/\x1b\[20[01]~/g, '')) {
-          if (char === '\r' || char === '\n') return resolve(typed);
-          if (char === '\x03' || char === '\x04') return reject(new Error('Cancelled. Nothing was sent.'));
-          if (char === '\x7f' || char === '\b') typed = typed.slice(0, -1);
-          else if (char >= ' ') typed += char;
-        }
-      });
-      input.once('end', () => reject(new Error('Cancelled. Nothing was sent.')));
+      listeners = {
+        data(chunk) {
+          for (const char of typeof chunk === 'string' ? chunk : decoder.write(chunk)) {
+            if (char === '\r' || char === '\n') return resolve(typed);
+            if (char === '\x03' || char === '\x04') return reject(cancelled());
+            typed = char === '\x7f' || char === '\b' ? typed.slice(0, -1) : typed + char;
+          }
+        },
+        end: () => reject(cancelled()), close: () => reject(cancelled()), error: () => reject(cancelled())
+      };
+      for (const [name, listener] of Object.entries(listeners)) input.on(name, listener);
+      output.write('\nPaste the key and press Return. It is not shown: ');
       input.resume();
     });
   } finally {
-    input.removeAllListeners('data');
-    input.setRawMode(false);
+    for (const [name, listener] of Object.entries(listeners)) input.off(name, listener);
+    input.setRawMode(before);
     input.pause();
     output.write('\n');
   }
-  key = key.trim();
+  // Terminals can put marks around what is pasted, also in pieces, so they are removed at the end.
+  key = key.replace(/\x1b\[20[01]~/g, '').trim();
   if (!FORM.test(key)) throw new Error('This does not look like a key of OpenAI. Nothing was sent.');
   return key;
 }

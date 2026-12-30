@@ -290,6 +290,7 @@ test('meter: what the provider says about a key does not reach the agent', async
   assert.ok(!refused.text.includes('the-'), refused.text);
   const limited = await metered(t, await upstream(t, null, { status: 429, reply: '{"error":{"code":"project_spend_limit_exceeded","message":"the-key"}}' }));
   assert.ok(!(await send(limited)).text.includes('spend_limit'), 'the agent gets the number');
+  assert.ok(!(await send(limited)).text.includes('spend_limit'), 'also later');
   assert.equal(limited.stopped(), 'the provider answered with status 429, project_spend_limit_exceeded', 'and the owner the reason');
   for (const type of ['response.failed', 'response.completed', 'error']) {
     const { text } = await send(await metered(t, await upstream(t, null, { reply: `data: ${JSON.stringify({ type, response: { error: 'the-key' } })}\n\n` })));
@@ -347,6 +348,31 @@ test('meter: a smaller output limit of the agent is kept, and only that is reser
     await send(meter, { max_output_tokens: asked });
     assert.deepEqual([target.seen[0].body.max_output_tokens, meter.used().output], [given, given], String(asked));
   }
+});
+
+test('meter: what looks like a credential is not sent', async t => {
+  const target = await upstream(t, SPENT), output = text => ({ input: [{ type: 'function_call_output', call_id: 'c', output: text }] });
+  const secrets = ['CLOUDFLARE_API_KEY=abcdef0123456789', 'x\0MY_TOKEN=abcdefghijk\0y', 'db_password=correcthorse', 'sk-proj-' + 'a1'.repeat(15), 'ghp_' + 'a'.repeat(36), 'AKIA' + 'A1'.repeat(8), '-----BEGIN OPENSSH PRIVATE KEY-----'];
+  for (const secret of secrets) {
+    const meter = await metered(t, target), reply = await send(meter, output(`before ${secret} after`));
+    assert.equal(reply.status, 429, secret);
+    assert.match(meter.stopped(), /credential/);
+    assert.ok(!meter.stopped().includes(secret) && !reply.text.includes('credential'));
+  }
+  assert.equal(target.seen.length, 0);
+  for (const fine of ['the key is in the token list', 'API_KEY=$SECRET', 'KEY=short', 'export TOKEN=<your token>', 'sk-ill']) assert.equal((await send(await metered(t, target), output(fine))).status, 200, fine);
+});
+
+test('meter: an approval is used only when something is about to be sent, and stops the run if it fails', async t => {
+  const target = await upstream(t, SPENT), order = [], approve = async () => { order.push(target.seen.length); };
+  const refused = await metered(t, target, { approve });
+  await send(refused, { model: 'other' });
+  assert.deepEqual(order, [], 'a request that is refused uses nothing up');
+  await send(await metered(t, target, { approve }));
+  assert.deepEqual([order, target.seen.length], [[0], 1], 'before the first request');
+  const late = await metered(t, target, { approve: async () => { throw new Error('used up'); } });
+  assert.equal((await send(late)).status, 429);
+  assert.deepEqual([late.stopped(), late.used().requests, target.seen.length], ['used up', 0, 1]);
 });
 
 test('meter: every limit stops the next request before it is sent', async t => {
@@ -447,7 +473,8 @@ test('every version gets the same allowance, and none always goes first', () => 
 test('a live pilot needs the exact amount, a model, no key in a variable and enforced isolation', () => {
   const good = { confirm: 'spend-up-to-1440000-input-and-72000-output-tokens-with-gpt-6.1-terra', platform: 'darwin', model: 'gpt-6.1-terra', repetitions: 1, env: {} };
   assert.doesNotThrow(() => checkLive(good));
-  for (const change of [{ confirm: undefined }, { confirm: 'yes' }, { env: { SKILLBRIDGE_PILOT_KEY: 'x' } }, { env: { SKILLBRIDGE_PILOT_KEY: '' } }, { platform: 'linux' }, { model: undefined }, { model: 'gpt-6.3-astra' }, { model: 'gpt-6.1-terra-pro' }, { model: 'gpt 6' }, { confirm: good.confirm.replace('-with-gpt-6.1-terra', '') }, { repetitions: 2 }]) assert.throws(() => checkLive({ ...good, ...change }), /pilot/i, JSON.stringify(change));
+  for (const change of [{ confirm: undefined }, { confirm: 'yes' }, { env: { SKILLBRIDGE_PILOT_KEY: 'x' } }, { env: { CLOUDFLARE_API_KEY: 'x' } }, { env: { my_token: 'x' } }, { platform: 'linux' }, { model: undefined }, { model: 'gpt-6.3-astra' }, { model: 'gpt-6.1-terra-pro' }, { model: 'gpt 6' }, { confirm: good.confirm.replace('-with-gpt-6.1-terra', '') }, { repetitions: 2 }]) assert.throws(() => checkLive({ ...good, ...change }), /pilot/i, JSON.stringify(change));
+  assert.throws(() => checkLive({ ...good, env: { SOME_SECRET: 'the-value', PATH: '/bin' } }), error => /SOME_SECRET/.test(error.message) && !error.message.includes('the-value'));
   assert.notEqual(ceiling(2, 'm').confirmation, ceiling(1, 'm').confirmation, 'an approval for one repetition must not start two');
   assert.notEqual(ceiling(1, 'n').confirmation, ceiling(1, 'm').confirmation, 'an approval for one model must not start another');
   assert.throws(() => checkLive({ ...good, confirm: undefined }), /with-gpt-6\.1-terra/, 'the message names the model');
@@ -474,30 +501,39 @@ test('a key in a variable is never used, and stops a live pilot', async () => {
   const refused = (args, env = {}) => { try { execFileSync(process.execPath, ['scripts/pilot/run.js', '--live', ...args], { cwd: ROOT, env: { PATH: process.env.PATH, ...env }, encoding: 'utf8', stdio: 'pipe' }); return null; } catch (error) { return error.stderr; } };
   assert.match(refused(['--model', 'm']), /costs money/);
   assert.match(refused(['--model', 'm', '--confirm', ceiling(1, 'other').confirmation]), /costs money/);
-  assert.match(refused(['--model', 'm', '--confirm', ceiling(1, 'm').confirmation], { SKILLBRIDGE_PILOT_KEY: 'sk-old' }), /could read a key in a variable/);
+  assert.match(refused(['--model', 'm', '--confirm', ceiling(1, 'm').confirmation], { SKILLBRIDGE_PILOT_KEY: 'sk-old' }), /could read these variables.*SKILLBRIDGE_PILOT_KEY/);
 });
 
 const KEY = 'sk-proj-' + 'a1B2_c3-'.repeat(6);
 /** Something that behaves like a terminal, and what was shown in it. */
 function terminal(...typed) {
   const input = new PassThrough(), shown = [], raw = [];
-  Object.assign(input, { isTTY: true, setRawMode: on => raw.push(on) });
+  Object.assign(input, { isTTY: true, setRawMode: on => { raw.push(on); shown.push(on ? '<hidden>' : '<shown>'); } });
   for (const part of typed) input.write(part);
   return { input, output: { write: text => shown.push(text) }, shown, raw };
 }
 
 test('the key is asked for without showing it, and only in a terminal', async () => {
-  for (const typed of [[KEY + '\r'], [KEY.slice(0, 9), KEY.slice(9), '\n'], ['\x1b[200~' + KEY + '\x1b[201~', '\r'], ['  ' + KEY + ' \r'], [KEY + 'x\x7f\r']]) {
+  for (const typed of [[KEY + '\r'], [KEY.slice(0, 9), KEY.slice(9), '\n'], ['\x1b[200~' + KEY + '\x1b[201~', '\r'], ['\x1b[20', '0~' + KEY + '\x1b', '[201~\r'], ['  ' + KEY + ' \r'], [KEY + 'x\x7f\r']]) {
     const t = terminal(...typed);
     assert.equal(await readKey(t), KEY);
     assert.deepEqual(t.raw, [true, false], 'the terminal is left as it was');
     assert.ok(!t.shown.join('').includes('sk-'), t.shown.join(''));
+    assert.equal(t.shown[0], '<hidden>', 'nothing is asked while the terminal still shows what is typed');
+    assert.deepEqual(['data', 'end', 'error'].map(name => t.input.listeners(name).filter(l => !/^(?:bound )?on/.test(l.name)).length), [0, 0, 0]);
   }
   for (const [typed, reason] of [['\x03', /Cancelled/], [KEY + '\x03', /Cancelled/], ['\r', /does not look like/], ['hello\r', /does not look like/], [`${KEY} ${KEY}\r`, /does not look like/]]) {
     const t = terminal(typed);
     await assert.rejects(readKey(t), error => reason.test(error.message) && !error.message.includes('sk-'));
     assert.deepEqual(t.raw, [true, false]);
   }
+  const raw = terminal(KEY + '\r');
+  raw.input.isRaw = true;
+  await readKey(raw);
+  assert.deepEqual(raw.raw, [true, true], 'a terminal that was raw stays so');
+  const broken = terminal();
+  setImmediate(() => broken.input.destroy(new Error('gone')));
+  await assert.rejects(readKey(broken), /Cancelled/);
   await assert.rejects(readKey({ ...terminal(KEY + '\r'), input: Object.assign(new PassThrough(), { isTTY: false }) }), /terminal/);
 });
 

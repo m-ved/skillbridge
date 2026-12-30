@@ -40,6 +40,9 @@ function unpriced(value) {
   return ['file_id', 'file_url', 'file_data', 'image_url'].find(name => value[name]) ?? unpriced(Object.values(value));
 }
 
+// A variable with a value, or a key in one of the common forms. The agent can read the variables of other programs.
+const CREDENTIAL = /\b[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?)[A-Z0-9_]*=[^\s"'\\$<]{8,}|\bsk-[A-Za-z0-9_-]{20,}|\bgh[opsu]_[A-Za-z0-9]{30,}|\bgithub_pat_\w{30,}|\bAKIA[A-Z0-9]{16}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----/i;
+
 /** Why a request must not be sent, whatever the limits say, or null. */
 function objection(body, model) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return 'request: not an object';
@@ -47,6 +50,7 @@ function objection(body, model) {
   if (field) return `request: the field ${field} is not known`;
   if ('max_output_tokens' in body && !(Number.isInteger(body.max_output_tokens) && body.max_output_tokens > 0)) return 'request: max_output_tokens is not a limit';
   if (body.model !== model) return `model: ${body.model} was not approved`;
+  if (CREDENTIAL.test(JSON.stringify(body.input ?? ''))) return 'request: it contains what looks like a credential, which has not been sent';
   const input = Array.isArray(body.input) ? body.input : [];
   const tool = foreignTool([body, ...input].flatMap(part => part?.tools ?? []));
   if (tool) return `tools: ${tool} would run at the provider`;
@@ -87,11 +91,12 @@ function finalReport(reply) {
 }
 
 /**
- * @param {{ upstream: string, key: string, model: string, password: string, total?: { requests: number, input: number, output: number } }} options
+ * @param {{ upstream: string, key: string, model: string, password: string, approve?: () => Promise<unknown>, total?: { requests: number, input: number, output: number } }} options
  *   `password` is what the agent has to show, so that no other program on this machine can spend anything.
+ *   `approve` is awaited before anything is sent, and stops the run if it fails.
  *   `total` adds up all runs of a pilot.
  */
-export async function startMeter({ upstream, key, model, password, total = { requests: 0, input: 0, output: 0 } }) {
+export async function startMeter({ upstream, key, model, password, approve = async () => {}, total = { requests: 0, input: 0, output: 0 } }) {
   const used = { requests: 0, input: 0, output: 0 }, requests = [], sent = [];
   const closing = new AbortController(), deadline = AbortSignal.timeout(LIMITS.run.milliseconds);
   let stopped = null, last = Promise.resolve(), before = null;
@@ -113,7 +118,10 @@ export async function startMeter({ upstream, key, model, password, total = { req
     stopped ??= objection(body, model);
     const input = stopped ? 0 : most(body, Buffer.byteLength(text), before);
     stopped ??= broken(input);
-    if (stopped) return refuse(429, 'The pilot stopped: ' + stopped);
+    if (!stopped) await approve().catch(error => { stopped = error.message; });
+    // The reason is for the owner. It can name a limit or an account.
+    if (stopped) return refuse(429, 'The pilot has stopped');
+    if (closing.signal.aborted) return refuse(503, 'The run is over');
     const output = Math.min(body.max_output_tokens ?? Infinity, LIMITS.request.output, LIMITS.run.output - used.output);
     const entry = { status: null, finished: null, reported: false, input, output };
     for (const count of [used, total]) count.requests++;

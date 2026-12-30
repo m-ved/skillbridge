@@ -18,7 +18,7 @@ import { createIsolation, isolatedEnv, NOT_A_KEY } from '../compat/isolation.js'
 import { run } from '../compat/process.js';
 import { cleaned, cleaner, digest, steps } from './evidence.js';
 import { verdict } from './grade.js';
-import { checkKey, readKey } from './key.js';
+import { checkKey, readKey, secretNames } from './key.js';
 import { LIMITS, startMeter } from './meter.js';
 import { ARMS, compare, instructions, SCENARIOS } from './scenarios.js';
 
@@ -46,9 +46,13 @@ export function checkLive({ confirm, platform, model, repetitions, env }) {
   if (!/^[a-z0-9][a-z0-9.-]*$/i.test(model ?? '')) throw new Error('A live pilot needs --model, because the model decides the price.');
   const { confirmation } = ceiling(repetitions, model);
   if (confirm !== confirmation) throw new Error(`A live pilot costs money. If its owner has agreed, add --confirm ${confirmation}`);
-  if (env.SKILLBRIDGE_PILOT_KEY !== undefined) throw new Error('SKILLBRIDGE_PILOT_KEY is set. The agent could read a key in a variable. Remove the variable, delete that key at the provider, and make a new one. The pilot will ask for it.');
+  const secrets = secretNames(env);
+  if (secrets.length) throw new Error(`The agent could read these variables of your terminal, and no sandbox can prevent it: ${secrets.join(', ')}. Start the pilot without them:\n  env -i HOME="$HOME" PATH="$PATH" TERM="$TERM" npm run pilot -- --live ...\nIf one of them holds a key for this pilot, delete that key at the provider and make a new one. The pilot asks for it.`);
   if (platform !== 'darwin') throw new Error('A live pilot needs enforced isolation, which exists for macOS only.');
 }
+
+const resultsFile = folder => path.join(folder, 'live.json');
+const used = folder => new Error(`One approval is for one pilot. There are results of an earlier one in ${resultsFile(folder)}. If a new one has been approved, rename that file first.`);
 
 /**
  * The file for the results, which is also the proof that an approval was used:
@@ -56,11 +60,11 @@ export function checkLive({ confirm, platform, model, repetitions, env }) {
  * that an interruption cannot destroy what was there.
  */
 export async function claimResults(folder, first) {
-  const file = path.join(folder, 'live.json'), next = path.join(folder, 'live.json.new'), text = value => JSON.stringify(value, null, 2) + '\n';
+  const file = resultsFile(folder), next = path.join(folder, 'live.json.new'), text = value => JSON.stringify(value, null, 2) + '\n';
   await fs.mkdir(folder, { recursive: true });
   try { await fs.writeFile(file, text(first), { flag: 'wx' }); } catch (error) {
     if (error.code !== 'EEXIST') throw error;
-    throw new Error(`One approval is for one pilot. There are results of an earlier one in ${file}. If a new one has been approved, rename that file first.`);
+    throw used(folder);
   }
   return { file, save: async value => { await fs.writeFile(next, text(value)); await fs.rename(next, file); } };
 }
@@ -117,20 +121,20 @@ export function interruption({ stopped, code, requests }) {
   return broken ? `a response was not complete (${broken.finished ?? `status ${broken.status}`})` : null;
 }
 
-async function perform({ scenario, arm, repetition = 1 }, { model, key, total, script }) {
+async function perform({ scenario, arm, repetition = 1 }, { model, key, total, script, approve }) {
   const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'work-')));
   const provider = script ? await startScript(script) : { url: PROVIDER, close() {} }, password = randomUUID();
-  const meter = await startMeter({ upstream: provider.url, key, model, password, total });
+  const meter = await startMeter({ upstream: provider.url, key, model, password, approve, total });
   const isolation = await createIsolation({ writable: base, commands: ['codex'], port: Number(new URL(meter.url).port) });
   try {
     const home = path.join(base, 'home'), config = path.join(home, '.codex'), file = path.join(base, 'answer.txt');
     await fs.mkdir(config, { recursive: true });
-    await fs.writeFile(path.join(config, 'config.toml'), `model_provider = "pilot"\nweb_search = "disabled"\n[model_providers.pilot]\nname = "pilot"\nbase_url = "${meter.url}/v1"\nwire_api = "responses"\nenv_key = "MODEL_KEY"\nrequest_max_retries = 0\nstream_max_retries = 0\n`);
+    await fs.writeFile(path.join(config, 'config.toml'), `model_provider = "pilot"\nweb_search = "disabled"\n[model_providers.pilot]\nname = "pilot"\nbase_url = "${meter.url}/v1"\nwire_api = "responses"\nenv_key = "MODEL_ACCESS"\nrequest_max_retries = 0\nstream_max_retries = 0\n`);
     const { project, skills, manual } = await prepare(base, scenario, arm);
     await isolation.probe(base);
     // The outer sandbox stays in force. The inner one of Codex cannot be nested in it.
     const command = ['codex', 'exec', '--skip-git-repo-check', '--dangerously-bypass-approvals-and-sandbox', '-m', model, '-o', file, scenario.prompt];
-    const { code, stderr } = await run(isolation.wrap(command), { cwd: project, env: isolatedEnv(home, { CODEX_HOME: config, MODEL_KEY: password }), timeout: LIMITS.run.milliseconds });
+    const { code, stderr } = await run(isolation.wrap(command), { cwd: project, env: isolatedEnv(home, { CODEX_HOME: config, MODEL_ACCESS: password }), timeout: LIMITS.run.milliseconds });
     await meter.close(); // Nothing is spent or counted from here on.
     const requests = meter.requests(), sent = meter.sent();
     let cut = interruption({ stopped: meter.stopped(), code, requests }), criteria = [], left = { answer: '', note: null, checks: null, tags: null };
@@ -174,33 +178,43 @@ async function askForKey(model) {
 /**
  * The only function that can spend money, so it checks the approval itself.
  * It asks for the key only after a sound dry run, and the approval is used up
- * only after the provider has accepted the key.
+ * only when the first request to the model is about to be sent.
  * `script`, `results` and `askKey` are for a rehearsal of this function.
  */
 export async function live({ model, repetitions, confirm }, { script = () => undefined, results = RESULTS, askKey = askForKey } = {}) {
   checkLive({ confirm, platform: process.platform, model, repetitions, env: process.env });
+  if (await fs.access(resultsFile(results)).then(() => true, () => false)) throw used(results);
   if (!await rehearse(model)) return 1;
   const key = await askKey(model);
-  // The approval is used up here, before the first request.
   const total = { requests: 0, input: 0, output: 0 }, runs = [], tool = await run(['codex', '--version'], { env: isolatedEnv(os.tmpdir()) });
   const about = { skillbridge: VERSION, agent: tool.stdout.trim(), model, repetitions, started: new Date().toISOString(), limits: LIMITS };
-  const state = () => ({ ...about, planned: plan(repetitions).length, total, runs }), { file, save } = await claimResults(results, state());
+  const state = () => ({ ...about, planned: plan(repetitions).length, total, runs });
+  let claim = null, claimed = null;
+  // Every request waits for it, and only the first one does it.
+  const approve = async () => { claimed = await (claim ??= claimResults(results, state())); };
   console.log('\nLive:');
   for (const entry of plan(repetitions)) {
-    const result = await perform(entry, { model, key, total, script: script(entry) });
+    const result = await perform(entry, { model, key, total, script: script(entry), approve });
+    if (claim) await claim; // Another pilot can have been faster.
     runs.push(result);
-    await save(state());
+    await claimed?.save(state());
     show(result);
   }
   for (const { id } of SCENARIOS) {
     for (let repetition = 1; repetition <= repetitions; repetition++) console.log(`${id}, ${repetition}: ${compare(Object.fromEntries(runs.filter(r => r.scenario === id && r.repetition === repetition).map(r => [r.arm, r.passed])))}`);
   }
-  console.log(`\nTotal: ${total.requests} requests, ${total.input} input and ${total.output} output tokens. Read the answers in ${path.relative(ROOT, file)} before you believe a result.`);
+  console.log(`\nTotal: ${total.requests} requests, ${total.input} input and ${total.output} output tokens. Read the answers in ${path.relative(ROOT, resultsFile(results))} before you believe a result.`);
   return runs.some(r => r.passed === null) ? 2 : 0;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(await fs.realpath(process.argv[1])).href) {
   const { values } = parseArgs({ options: { live: { type: 'boolean' }, confirm: { type: 'string' }, model: { type: 'string' }, repeat: { type: 'string', default: '1' } } });
   const repetitions = Number(values.repeat);
-  process.exitCode = values.live ? await live({ model: values.model, repetitions, confirm: values.confirm }) : await rehearse(values.model ?? 'gpt-6.1-terra') ? 0 : 1;
+  try {
+    process.exitCode = values.live ? await live({ model: values.model, repetitions, confirm: values.confirm }) : await rehearse(values.model ?? 'gpt-6.1-terra') ? 0 : 1;
+  } catch (error) {
+    // Our own messages explain themselves. Anything else is a defect, and needs its origin.
+    console.error(error.constructor === Error ? `\n${error.message}` : error);
+    process.exitCode = 1;
+  }
 }

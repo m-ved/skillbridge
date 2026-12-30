@@ -64,13 +64,14 @@ The proxy also refuses, before anything is sent:
 - any model but the approved one, and any speed but the standard one;
 - tools that run at the provider. Codex declares a live web search by default. It is switched off, and refused if it comes back;
 - fields it does not know, and everything whose price does not follow from its size: pictures, sounds, stored files, earlier responses and summaries that only the provider can read;
+- anything that looks like a credential, such as `SOME_TOKEN=...` or a private key. This catches accidents, not somebody who encodes it;
 - requests without the password of this run, so that no other program on the machine can spend anything.
 
 ## Protection
 
 - **Projects:** each run gets a new folder with synthetic files and a Git repository without a remote. Your home folder, other disks and the temporary files of other programs cannot be read.
 - **Network:** the agent can reach the proxy and nothing else. The proxy forwards one address, `https://api.openai.com/v1/responses`.
-- **Key:** the agent only has the password of the run. The pilot asks for the real key itself, after the dry run, and keeps it in its memory. It is not shown, written or passed on. It must not be in a variable: macOS shows the variables that a program was started with to every other program of the same user, and the sandbox cannot prevent that. The pilot refuses to start if it finds one. Error messages of the provider can repeat parts of a key, so only their number is passed on.
+- **Key:** the agent only has the password of the run. The pilot asks for the real key itself, after the dry run, and keeps it in its memory. It is not shown, written or passed on. It must not be in a variable: macOS shows the variables that a program was started with to every other program of the same user, and the sandbox cannot prevent that. The pilot refuses to start from a terminal with variables that look like secrets. Error messages of the provider can repeat parts of a key, so only their number is passed on.
 - **No key by accident:** keys and sign-ins that already exist are never used.
 - **No start by accident:** a live run needs `--live`, a model, the exact amount **and that model** as text, macOS, a sound dry run with that model, and a complete canary before each run. It refuses to start while the results of an earlier one are there: one approval is for one pilot.
 - **Judging:** nothing from the project is run after the agent has ended. What a run left behind is collected under the same rules as the agent, so the system refuses what the agent could not read, even if it replaced a file or folder with a link.
@@ -102,9 +103,13 @@ Prepare it at the provider, as the owner of the account:
 Then, in your own terminal:
 
 ```bash
-npm run pilot -- --live --model gpt-6.1-terra --confirm spend-up-to-1440000-input-and-72000-output-tokens-with-gpt-6.1-terra
+env -i HOME="$HOME" PATH="$PATH" TERM="$TERM" npm run pilot -- --live --model gpt-6.1-terra --confirm spend-up-to-1440000-input-and-72000-output-tokens-with-gpt-6.1-terra
 ```
 
-The pilot first repeats the dry run. Then it asks for the key, and checks with a free request that the key works and may use the model. Up to here, nothing is spent and the approval is not used up. After the last run, delete the key at the provider.
+`env -i` starts it without the other variables of your terminal. The pilot first repeats the dry run. Then it asks for the key, and checks with a free request that the key works and may use the model. This cannot tell whether the key may write responses, or whether a spend limit is enforced. The approval is used up when the first request to the model is about to be sent.
+
+**Before you start,** close other programs that hold credentials, such as other coding agents and development tools. The agent could read the variables that they were started with. If that is not enough for you, use a separate account of macOS for the pilot.
+
+**After the last run,** delete the key at the provider, and copy something else, because the key can still be in the clipboard or in a clipboard history. Do not record the terminal.
 
 `--repeat 6` is stage 2. It has another amount, and so needs another approval. So does another model, because it has another price. A ChatGPT sign-in is not supported, because the agent itself would have to hold it.
