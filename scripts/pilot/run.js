@@ -66,7 +66,7 @@ export async function claimResults(folder, first) {
     if (error.code !== 'EEXIST') throw error;
     throw used(folder);
   }
-  return { file, save: async value => { await fs.writeFile(next, text(value)); await fs.rename(next, file); } };
+  return { file, release: () => fs.rm(file, { force: true }), save: async value => { await fs.writeFile(next, text(value)); await fs.rename(next, file); } };
 }
 
 /** A provider that follows a script, for the dry run. */
@@ -200,6 +200,8 @@ export async function live({ model, repetitions, confirm }, { script = () => und
     await claimed?.save(state());
     show(result);
   }
+  // Claimed, but stopped before the first request was sent: nothing was used up.
+  if (claimed && !total.requests) { await claimed.release(); console.log('\nNothing was sent to a model, so the approval can still be used.'); return 2; }
   for (const { id } of SCENARIOS) {
     for (let repetition = 1; repetition <= repetitions; repetition++) console.log(`${id}, ${repetition}: ${compare(Object.fromEntries(runs.filter(r => r.scenario === id && r.repetition === repetition).map(r => [r.arm, r.passed])))}`);
   }

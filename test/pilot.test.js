@@ -242,6 +242,9 @@ test('evidence: what the agent did is kept once and in order, without places or 
   const sent = [[developer], [developer, reasoning, call, result], [developer, reasoning, call, result, { role: 'assistant', content: [{ type: 'output_text', text: 'Done.' }] }]].map(input => JSON.stringify({ input }));
   const kept = cleaned(steps(sent), cleaner({ base: '/private/var/x', home: '/Users/me', secrets: ['s3cret', undefined] }));
   assert.deepEqual(kept, [{ tool: 'exec_command', input: '{"cmd":"cat <run>/project/SKILL.md"}' }, { output: 'in <run>/project and <home>/file, key <removed>' }, { says: 'Done.' }]);
+  const clean = cleaner({ base: '/private/var/x', home: '/Users/me' });
+  for (const secret of ['DEMO_TOKEN=synthetic-example', 'sk-proj-' + 'a1'.repeat(15)]) assert.deepEqual([1, 2].map(() => clean(`note ${secret} end`)), Array(2).fill('note <removed: looks like a credential> end'));
+  assert.equal(clean('- 37 tests were added this week.'), '- 37 tests were added this week.');
   assert.ok(steps([JSON.stringify({ input: [{ ...result, output: 'x'.repeat(50_000) }] })])[0].output.length < 5_000);
 });
 
@@ -359,6 +362,7 @@ test('meter: what looks like a credential is not sent', async t => {
     assert.match(meter.stopped(), /credential/);
     assert.ok(!meter.stopped().includes(secret) && !reply.text.includes('credential'));
   }
+  for (const elsewhere of [{ instructions: 'DEMO_TOKEN=synthetic-example' }, { client_metadata: { x: 'sk-proj-' + 'a1'.repeat(15) } }, { tools: [{ type: 'function', name: 'f', description: 'MY_SECRET=abcdefghij' }] }]) assert.equal((await send(await metered(t, target), elsewhere)).status, 429, JSON.stringify(elsewhere));
   assert.equal(target.seen.length, 0);
   for (const fine of ['the key is in the token list', 'API_KEY=$SECRET', 'KEY=short', 'export TOKEN=<your token>', 'sk-ill']) assert.equal((await send(await metered(t, target), output(fine))).status, 200, fine);
 });
@@ -490,9 +494,11 @@ test('one approval is for one pilot, also when two are started at once', async t
   const claims = await Promise.allSettled([1, 2, 3].map(n => claimResults(dir, { n })));
   assert.equal(claims.filter(c => c.status === 'fulfilled').length, 1);
   for (const { reason } of claims.filter(c => c.status === 'rejected')) assert.match(reason.message, /One approval/);
-  const { file, save } = claims.find(c => c.status === 'fulfilled').value;
+  const { file, save, release } = claims.find(c => c.status === 'fulfilled').value;
   await save({ runs: [1] });
   assert.deepEqual([JSON.parse(await fs.readFile(file, 'utf8')), await fs.readdir(dir)], [{ runs: [1] }, [path.basename(file)]]);
+  await release();
+  await claimResults(dir, {}); // An approval that was given back can be used.
 });
 
 test('a key in a variable is never used, and stops a live pilot', async () => {

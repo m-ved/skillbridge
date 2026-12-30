@@ -5,6 +5,7 @@
 // final report of the provider replaces the reservation. Whatever is uncertain,
 // such as a broken connection, stays counted in full.
 import http from 'node:http';
+import { CREDENTIAL } from './evidence.js';
 import { errorCode } from './key.js';
 
 /** Input counts cached tokens in full, and output counts reasoning, as the provider reports them. */
@@ -40,9 +41,6 @@ function unpriced(value) {
   return ['file_id', 'file_url', 'file_data', 'image_url'].find(name => value[name]) ?? unpriced(Object.values(value));
 }
 
-// A variable with a value, or a key in one of the common forms. The agent can read the variables of other programs.
-const CREDENTIAL = /\b[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?)[A-Z0-9_]*=[^\s"'\\$<]{8,}|\bsk-[A-Za-z0-9_-]{20,}|\bgh[opsu]_[A-Za-z0-9]{30,}|\bgithub_pat_\w{30,}|\bAKIA[A-Z0-9]{16}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----/i;
-
 /** Why a request must not be sent, whatever the limits say, or null. */
 function objection(body, model) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return 'request: not an object';
@@ -50,7 +48,7 @@ function objection(body, model) {
   if (field) return `request: the field ${field} is not known`;
   if ('max_output_tokens' in body && !(Number.isInteger(body.max_output_tokens) && body.max_output_tokens > 0)) return 'request: max_output_tokens is not a limit';
   if (body.model !== model) return `model: ${body.model} was not approved`;
-  if (CREDENTIAL.test(JSON.stringify(body.input ?? ''))) return 'request: it contains what looks like a credential, which has not been sent';
+  if (JSON.stringify(body).search(CREDENTIAL) >= 0) return 'request: it contains what looks like a credential, which has not been sent';
   const input = Array.isArray(body.input) ? body.input : [];
   const tool = foreignTool([body, ...input].flatMap(part => part?.tools ?? []));
   if (tool) return `tools: ${tool} would run at the provider`;

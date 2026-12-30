@@ -65,7 +65,7 @@ The proxy also refuses, before anything is sent:
 - tools that run at the provider. Codex declares a live web search by default. It is switched off, and refused if it comes back;
 - fields it does not know, and everything whose price does not follow from its size: pictures, sounds, stored files, earlier responses and summaries that only the provider can read;
 - anything that looks like a credential, such as `SOME_TOKEN=...` or a private key. This catches accidents, not somebody who encodes it;
-- requests without the password of this run, so that no other program on the machine can spend anything.
+- requests without the password of this run, so that no other program on the machine spends anything by accident. A hostile program that already runs under your account could find that password, as it could do anything else that you can. It could then use what is left of the approved limit, and no more.
 
 ## Protection
 
