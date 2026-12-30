@@ -96,7 +96,8 @@ for (const name of ['safari', 'firefox']) {
       await page.go(site.url);
       await page.until(ready);
       assert.equal(await text('.counts'), '2 skills × 3 platforms = 6 conversions 5 ready 1 to review');
-      assert.match(await text('#detail'), /Only when I ask" is kept.*allow_implicit_invocation: false/);
+      assert.match(await text('#detail .notes'), /Only when I ask" is kept/);
+      assert.match(await text('#files'), /allow_implicit_invocation: false/);
       await picture('first');
       await page.run(`document.getElementById('source').value = 'o/difficult'; document.getElementById('form').requestSubmit();`);
       await page.until(`document.querySelector('#results h2')?.innerText === 'o/difficult' && ${ready}`);
