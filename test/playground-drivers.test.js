@@ -125,7 +125,7 @@ for (const name of ['safari', 'firefox']) {
     await t.test('light, dark, wide and narrow', async () => {
       for (const width of [1280, 820, 600]) {
         await page.size(width, 900);
-        for (const [scheme, colour] of [['Dark', 'rgb(10, 15, 20)'], ['Light', 'rgb(246, 248, 250)']]) {
+        for (const [scheme, colour] of [['Dark', 'rgb(14, 14, 16)'], ['Light', 'rgb(246, 246, 247)']]) {
           await page.run(`document.querySelector('#theme [aria-label=' + arguments[0] + ']').click()`, scheme);
           assert.equal(await page.run('return getComputedStyle(document.body).backgroundColor'), colour);
           // Buttons and ticks change slowly, so they are given a moment to arrive.

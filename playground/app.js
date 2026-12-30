@@ -100,7 +100,7 @@ const STAGES = [['commit', 'Find the commit'], ['listing', 'List the files'], ['
 function showProgress() {
   const steps = Object.fromEntries(STAGES.map(([id, text]) => [id, h('li', {}, h('span', { class: 'ring', 'aria-hidden': 'true' }), text)]));
   const bar = h('progress', { max: 1, 'aria-label': 'Files received' }), detail = h('p', {}, 'Asking GitHub');
-  $('results').replaceChildren(h('div', { class: 'card working' }, h('ol', {}, Object.values(steps)), bar, h('div', { class: 'under' }, detail, button('Stop', 'stop', stop))));
+  $('results').replaceChildren(h('div', { class: 'panel working' }, h('ol', {}, Object.values(steps)), bar, h('div', { class: 'under' }, detail, button('Stop', 'stop', stop))));
   let last = null;
   return ({ stage, done, total, bytes, totalBytes }) => {
     if (stage !== last) {
@@ -228,7 +228,7 @@ function showProblem({ code, message, data = {} }) {
   if (code === 'input') { $('results').replaceChildren(); return fieldError(`${message} Use owner/repo, owner/repo/folder@branch, or a link to github.com.`); }
   const { title, text, detail, actions = [retry], calm, cli } = known ?? { title: 'The skills could not be converted', text: message, actions: [retry, example] };
   say(title);
-  $('results').replaceChildren(h('div', { class: `card message${calm ? ' calm' : ''}` }, icon(calm ? 'info' : 'alert'), h('div', {}, h('h2', {}, title), h('p', {}, clip(text)), detail && h('pre', {}, clip(detail, 1200)), actions.length > 0 && h('div', { class: 'actions' }, actions), cli && command() && [h('p', { class: 'or' }, 'Or on the command line:'), commandLine(command())])));
+  $('results').replaceChildren(h('div', { class: `panel message${calm ? ' calm' : ''}` }, icon(calm ? 'info' : 'alert'), h('div', {}, h('h2', {}, title), h('p', {}, clip(text)), detail && h('pre', {}, clip(detail, 1200)), actions.length > 0 && h('div', { class: 'actions' }, actions), cli && command() && [h('p', { class: 'or' }, 'Or on the command line:'), commandLine(command())])));
 }
 function open(source) { $('source').value = source; check(source); }
 
@@ -246,7 +246,7 @@ function showResult(data) {
   if (!report.targets.includes(state.target)) state.target = [...(state.skills.find(s => s.name === state.skill)?.outputs ?? [])].sort((a, b) => telling(b) - telling(a))[0]?.target ?? report.targets[0];
   say(`${count(report.summary.skills, 'skill')}, ${count(report.summary.ready + report.summary.review, 'conversion')}: ${report.summary.ready} ready, ${report.summary.review} to review`);
   $('results').removeAttribute('aria-busy');
-  $('results').replaceChildren(h('div', { class: 'stack' }, overview(data), h('div', { id: 'detail', class: 'card' })));
+  $('results').replaceChildren(overview(data), h('div', { id: 'detail', class: 'panel' }));
   if (state.skill) showDetail(); else $('detail').remove();
 }
 // A rule that had to move explains best what this is about.
@@ -255,10 +255,8 @@ const telling = output => output.changes.length + output.diagnostics.filter(d =>
 
 function overview({ report, refusal }) {
   const { summary, source, failures } = report, isExample = source.type !== 'github', total = summary.ready + summary.review;
-  const heading = isExample ? 'An example: two skills written for Claude Code' : source.repository + (source.path === '.' ? '' : '/' + source.path);
-  const origin = isExample ? 'Built into this page. One of them may only run when you ask for it.' : ['Commit ', h('a', { class: 'mono', href: `https://github.com/${source.repository}/tree/${source.commit}` }, source.commit.slice(0, 10)), `, checked in ${state.seconds.toFixed(1)} s`];
-  const bar = h('div', { class: 'bar', 'aria-hidden': 'true' });
-  bar.append(...[['ok', summary.ready], ['warn', summary.review]].filter(([, n]) => n).map(([name, n]) => { const part = h('i', { class: name }); part.style.flex = String(n); return part; }));
+  const heading = isExample ? 'Example: release-kit' : source.repository + (source.path === '.' ? '' : '/' + source.path);
+  const origin = isExample ? 'Two skills written for Claude Code. One may only run when you ask.' : ['Commit ', h('a', { class: 'mono', href: `https://github.com/${source.repository}/tree/${source.commit}` }, source.commit.slice(0, 10)), `, checked in ${state.seconds.toFixed(1)} s`];
   const text = command(), body = h('tbody', {}), amount = h('span', { class: 'muted', 'aria-live': 'polite' }), pills = new Map();
   const box = h('div', { class: 'table', tabindex: 0, role: 'region', 'aria-label': 'Compatibility of each skill' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Skill'), report.targets.map(t => h('th', { scope: 'col' }, label(t))))), body));
   const wide = (...content) => h('tr', { class: 'wide' }, h('td', { colspan: report.targets.length + 1, class: 'muted' }, ...content));
@@ -287,12 +285,12 @@ function overview({ report, refusal }) {
   state.mark = mark;
   state.toTable = () => { const pill = pills.get(state.skill + ' ' + state.target); (pill ?? box).focus(); };
   const tools = report.skills.length > 6 && h('div', { class: 'tools' }, h('input', { type: 'search', value: state.filter, placeholder: 'Find a skill', 'aria-label': 'Find a skill', oninput: event => { state.filter = event.target.value; fill(); } }), summary.review > 0 && h('label', {}, h('input', { type: 'checkbox', checked: state.review, onchange: event => { state.review = event.target.checked; fill(); } }), 'Needs review only'), amount);
-  return h('div', { class: 'card' },
+  return h('div', { class: 'panel' },
     h('div', { class: 'section-head' },
       h('div', {}, h('h2', {}, heading), h('p', { class: 'muted' }, origin),
         h('p', { class: 'counts' }, h('span', {}, `${count(summary.skills, 'skill')} × ${count(report.targets.length, 'platform')} = `, h('b', {}, count(total, 'conversion'))), h('span', { class: 'dot ok' }, icon('check'), `${summary.ready} ready`), summary.review > 0 && h('span', { class: 'dot warn' }, icon('alert'), `${summary.review} to review`), summary.failed > 0 && h('span', { class: 'dot bad' }, icon('alert'), `${count(summary.failed, 'skill')} not converted`), h('span', { id: 'updating', class: 'muted' }))),
       h('div', { class: 'actions' }, total > 0 && !refusal && button('Download all (ZIP)', 'download', event => download(event.currentTarget)), text && button('Copy command', 'copy', event => copy(text, event.currentTarget)), !isExample && button('Copy link', 'link', event => copy(location.href, event.currentTarget)))),
-    bar, tools, total > 0 && cue,
+    tools, total > 0 && cue,
     refusal && note('alert', `There is no ZIP for this result. ${clip(refusal.message)}${refusal.code === 'output' ? ' Choose fewer agents or a smaller folder.' : ''}`),
     failures.length > 0 && h('div', { class: 'detail-body' }, h('h3', {}, 'Not converted'), h('ul', { class: 'notes' }, failures.slice(0, 50).map(f => h('li', { class: 'warn' }, icon('alert'), h('p', {}, clip(f.error), h('small', {}, clip(f.path))))), failures.length > 50 && h('li', {}, h('span', {}), h('p', {}, `And ${failures.length - 50} more. The report in the ZIP has all of them.`)))),
     note('shield', 'Ready means that no known problem was found, not that a skill is safe. Read it before you give it to an agent.'));
@@ -357,21 +355,22 @@ function findings(skill, output) {
     more();
     return list;
   };
-  const group = (title, makers, name = '') => makers.length > 0 && h('div', { class: `group ${name}` }, h('h4', {}, title), rows(makers));
+  const group = (title, makers, name = '') => makers.length > 0 && h('section', { class: `group ${name}` }, h('h3', {}, title), rows(makers));
   const rest = minor.splice(3), smaller = rest.length > 0 && h('details', { ontoggle: event => { const box = event.currentTarget; if (box.open && !box.querySelector('ul')) box.append(rows(rest)); } }, h('summary', {}, `Show ${count(rest.length, 'smaller detail')}`));
-  const groups = [group('Needs your review', of('warning').map(d => () => item('warn', 'alert', d)), 'attention'), group('Kept and adapted', kept), group('Good to know', minor), smaller].filter(Boolean);
-  return groups.length ? groups : [h('p', { class: 'muted' }, 'Nothing has to change. The skill is copied as it is.')];
+  // What needs a decision stands above the comparison, over its whole width. The rest is beside it.
+  const attention = group('Needs your review', of('warning').map(d => () => item('warn', 'alert', d)), 'attention'), others = [group('Kept and adapted', kept), group('Good to know', minor), smaller].filter(Boolean);
+  return { attention, others: others.length || attention ? others : [h('p', { class: 'muted' }, 'Nothing has to change. The skill is copied as it is.')] };
 }
 
 async function showDetail() {
   const { report } = state.data, skill = report.skills.find(s => s.name === state.skill), output = skill.outputs.find(o => o.target === state.target), { platform } = skill.detected;
   const tabs = h('div', { class: 'segmented tabs', role: 'group', 'aria-label': 'Agent' }, skill.outputs.map(o => { const found = o.status === 'review' ? warnings(skill, o) : 0; return button([label(o.target), found > 0 && h('span', { class: 'badge', 'aria-hidden': 'true' }, found)], null, () => select(skill.name, o.target, { from: 'tabs' }), { 'aria-pressed': String(o.target === state.target), 'aria-label': found ? `${label(o.target)}, ${found} to review` : undefined }); }));
-  const files = h('section', { id: 'files' }, h('p', { class: 'muted' }, 'Comparing'));
+  const files = h('section', { id: 'files' }, h('p', { class: 'muted' }, 'Comparing')), { attention, others } = findings(skill, output);
   $('detail').replaceChildren(
     h('div', { class: 'section-head' },
       h('div', {}, h('h2', { tabindex: -1 }, skill.name), h('p', { class: 'facts' }, h('span', {}, platform === 'universal' ? 'Cross-agent skill' : `Written for ${platform ? label(platform) : 'several agents'}`), h('span', {}, skill.license.id ? `License ${clip(String(skill.license.id), 60)}` : 'No license found'), h('span', {}, 'Goes into ', h('code', {}, `${PLATFORMS[state.target].skillDirs.project}/${skill.name}`)), skill.license.restricted && h('span', { class: 'dot warn' }, icon('alert'), 'License may not allow sharing'))),
       h('div', { class: 'side' }, h('div', { class: 'scroll-x' }, tabs), report.skills.length > 3 && button('Back to all skills', null, () => state.toTable(), { class: 'link' }))),
-    h('div', { class: 'detail-body' }, h('section', {}, h('h3', {}, `Changes for ${label(state.target)}`), findings(skill, output)), files));
+    ...[attention, h('div', { class: `detail-body${others.length ? ' beside' : ''}` }, others.length > 0 && h('div', { class: 'findings' }, others), files)].filter(Boolean));
   await compare(files);
 }
 
@@ -447,7 +446,7 @@ narrow.addEventListener('change', () => compare($('files')));
 const prefilled = recall();
 buildForm();
 if (prefilled) {
-  $('results').replaceChildren(h('div', { class: 'card message calm' }, icon('info'), h('div', {}, h('h2', {}, 'Ready to check'), h('p', {}, 'This link filled in the form. Nothing has been loaded yet.'), h('div', { class: 'actions' }, button('Analyse & Convert', null, () => $('form').requestSubmit())))));
+  $('results').replaceChildren(h('div', { class: 'panel message calm' }, icon('info'), h('div', {}, h('h2', {}, 'Ready to check'), h('p', {}, 'This link filled in the form. Nothing has been loaded yet.'), h('div', { class: 'actions' }, button('Analyse & Convert', null, () => $('form').requestSubmit())))));
 } else {
   check(null, { quietly: true });
 }

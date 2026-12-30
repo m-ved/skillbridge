@@ -8,54 +8,50 @@
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="See what changes when an agent skill moves from one coding agent to another. Runs in your browser.">
 <title>SkillBridge Playground</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F766E'/%3E%3Cpath d='M6 21c4-9 16-9 20 0M6 21h20M12 16v5M20 16v5' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M1 16h22M7 5v15M17 5v15M1 12.5Q5 11 7 5q5 13 10 0 2 6 6 7.5' fill='none' stroke='%23D9532C' stroke-width='2.4' stroke-linecap='square'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 <script src="theme.js"></script>
 <script type="module" src="app.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
-<header class="top shell">
-  <a class="brand" href="./">
-    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M6 21c4-9 16-9 20 0M6 21h20M12 16v5M20 16v5"/></svg>
-    <span>SkillBridge</span><span class="tag">Playground</span>
-  </a>
-  <nav aria-label="Page">
-    <a href="#how">How it works</a>
-    <a href="https://github.com/m-ved/skillbridge">GitHub</a>
-    <div id="theme" class="segmented icons" role="group" aria-label="Color theme"></div>
-  </nav>
+<header class="top">
+  <div class="shell">
+    <a class="brand" href="./">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 16h22M7 5v15M17 5v15M1 12.5Q5 11 7 5q5 13 10 0 2 6 6 7.5"/></svg>
+      <span>SkillBridge</span><span class="where">Playground</span>
+    </a>
+    <nav aria-label="Page">
+      <a href="#how">How it works</a>
+      <a href="https://github.com/m-ved/skillbridge">GitHub</a>
+      <div id="theme" class="segmented icons" role="group" aria-label="Color theme"></div>
+    </nav>
+  </div>
 </header>
 
 <main id="main" tabindex="-1">
-  <section class="hero shell">
-    <div>
-      <h1>Move a skill to another coding agent. <span>Keep its rules.</span></h1>
-      <p>A skill written for Claude Code can silently lose its safety settings in another agent. Paste a public GitHub repository to see what changes.</p>
-    </div>
-    <figure aria-label="An example of a rule that gets lost">
-      <div class="scene from"><b>Claude Code</b><code>disable-model-invocation: true</code><span>Runs only when you ask</span></div>
-      <div class="ways">
-        <div class="scene lost"><b>Copied to Codex</b><code>disable-model-invocation: true</code><span>Ignored. Codex may run it on its own</span></div>
-        <div class="scene kept"><b>Converted for Codex</b><code>allow_implicit_invocation: false</code><span>Kept. Hidden until you ask</span></div>
-      </div>
-    </figure>
+  <section class="intro shell">
+    <h1>Move a skill to another coding agent</h1>
+    <p>A plain copy can silently lose a rule such as “only when I ask”. Here you see what is kept, what changes and what needs your eyes.</p>
   </section>
 
   <section class="shell" aria-label="What to check">
-    <form id="form" class="card form" novalidate>
-      <label class="label" for="source">Public GitHub repository</label>
-      <div class="entry">
-        <input id="source" name="source" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste a GitHub link or owner/repo" aria-describedby="source-hint source-error">
-        <button id="go" class="primary" type="submit"></button>
+    <form id="form" class="panel form" novalidate>
+      <div class="field">
+        <label class="label" for="source">Repository</label>
+        <div>
+          <div class="entry">
+            <input id="source" name="source" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste a GitHub link or owner/repo" aria-describedby="source-hint source-error">
+            <button id="go" class="primary" type="submit"></button>
+          </div>
+          <p id="source-error" class="field-error" aria-live="polite"></p>
+          <div class="examples"><span id="source-hint">Try</span><div id="examples"></div></div>
+        </div>
       </div>
-      <p id="source-error" class="field-error" aria-live="polite"></p>
-      <div class="examples"><span id="source-hint">Try</span><div id="examples"></div></div>
       <fieldset>
         <legend class="label">Convert for</legend>
         <div id="choose" class="choose"></div>
         <div id="targets" class="chips"></div>
-        <p class="hint">Universal is for agents that are not listed. It uses only what every agent understands.</p>
         <p id="targets-error" class="field-error" aria-live="polite"></p>
       </fieldset>
     </form>
@@ -67,9 +63,9 @@
   <section id="how" class="shell how">
     <h2>How it works</h2>
     <ol>
-      <li><h3>Your browser reads the repository</h3><p>Directly from GitHub, at one exact commit. There is no server of ours in between, no account and no tracking.</p></li>
-      <li><h3>The SkillBridge compiler checks it</h3><p>The same code as the command line, with the same results. It never runs anything from the repository.</p></li>
-      <li><h3>You decide</h3><p>Read what changes, and what would be lost. Then download the converted skills, or run the command yourself.</p></li>
+      <li><h3>Your browser reads the repository</h3><p>Directly from GitHub, at one exact commit. No server of ours, no account, no tracking.</p></li>
+      <li><h3>The SkillBridge compiler checks it</h3><p>The same code as the command line, with the same results. It never runs anything from the repository. “Universal” is for agents that are not listed, and uses only what every agent understands.</p></li>
+      <li><h3>You decide</h3><p>Read the differences, then download the converted skills or run the command yourself.</p></li>
     </ol>
   </section>
 </main>
