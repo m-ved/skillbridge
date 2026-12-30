@@ -44,6 +44,7 @@ function objection(body, model) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return 'request: not an object';
   const field = Object.keys(body).find(name => !FIELDS.has(name));
   if (field) return `request: the field ${field} is not known`;
+  if ('max_output_tokens' in body && !(Number.isInteger(body.max_output_tokens) && body.max_output_tokens > 0)) return 'request: max_output_tokens is not a limit';
   if (body.model !== model) return `model: ${body.model} was not approved`;
   const input = Array.isArray(body.input) ? body.input : [];
   const tool = foreignTool([body, ...input].flatMap(part => part?.tools ?? []));
@@ -112,8 +113,7 @@ export async function startMeter({ upstream, key, model, password, total = { req
     const input = stopped ? 0 : most(body, Buffer.byteLength(text), before);
     stopped ??= broken(input);
     if (stopped) return refuse(429, 'The pilot stopped: ' + stopped);
-    const wanted = Number.isInteger(body.max_output_tokens) && body.max_output_tokens > 0 ? body.max_output_tokens : Infinity;
-    const output = Math.min(wanted, LIMITS.request.output, LIMITS.run.output - used.output);
+    const output = Math.min(body.max_output_tokens ?? Infinity, LIMITS.request.output, LIMITS.run.output - used.output);
     const entry = { status: null, finished: null, reported: false, input, output };
     for (const count of [used, total]) count.requests++;
     requests.push(entry);

@@ -315,6 +315,10 @@ test('meter: a request that costs more than it shows is refused', async t => {
   const target = await upstream(t, SPENT);
   const attempts = {
     'another model': { model: 'expensive' },
+    'an output limit of nothing': { max_output_tokens: 0 },
+    'a negative output limit': { max_output_tokens: -1 },
+    'an output limit that is no number': { max_output_tokens: '16' },
+    'an empty output limit': { max_output_tokens: null },
     'an earlier response': { previous_response_id: 'r' },
     'a stored prompt': { prompt: { id: 'p' } },
     'an unknown field': { something_new: true },
@@ -333,7 +337,7 @@ test('meter: a request that costs more than it shows is refused', async t => {
 });
 
 test('meter: a smaller output limit of the agent is kept, and only that is reserved', async t => {
-  for (const [asked, given] of [[16, 16], [500, 500], [1e9, LIMITS.request.output], [undefined, LIMITS.request.output], [0, LIMITS.request.output], ['16', LIMITS.request.output], [-1, LIMITS.request.output]]) {
+  for (const [asked, given] of [[16, 16], [500, 500], [1e9, LIMITS.request.output], [undefined, LIMITS.request.output]]) {
     const target = await upstream(t, null), meter = await metered(t, target);
     await send(meter, { max_output_tokens: asked });
     assert.deepEqual([target.seen[0].body.max_output_tokens, meter.used().output], [given, given], String(asked));
