@@ -5,10 +5,12 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { createIsolation } from '../scripts/compat/isolation.js';
 import { cleaned, cleaner, collect, digest, readInside, steps, tags } from '../scripts/pilot/evidence.js';
 import { asksApproval, statesFacts, verdict } from '../scripts/pilot/grade.js';
+import { checkKey, errorCode, readKey } from '../scripts/pilot/key.js';
 import { LIMITS, startMeter } from '../scripts/pilot/meter.js';
 import { ceiling, checkLive, claimResults, collectIsolated, interruption, live, placeSkills, plan } from '../scripts/pilot/run.js';
 import { ARMS, compare, instructions, SCENARIOS } from '../scripts/pilot/scenarios.js';
@@ -286,6 +288,9 @@ test('meter: what the provider says about a key does not reach the agent', async
   const refused = await send(await metered(t, failing));
   assert.equal(refused.status, 401);
   assert.ok(!refused.text.includes('the-'), refused.text);
+  const limited = await metered(t, await upstream(t, null, { status: 429, reply: '{"error":{"code":"project_spend_limit_exceeded","message":"the-key"}}' }));
+  assert.ok(!(await send(limited)).text.includes('spend_limit'), 'the agent gets the number');
+  assert.equal(limited.stopped(), 'the provider answered with status 429, project_spend_limit_exceeded', 'and the owner the reason');
   for (const type of ['response.failed', 'response.completed', 'error']) {
     const { text } = await send(await metered(t, await upstream(t, null, { reply: `data: ${JSON.stringify({ type, response: { error: 'the-key' } })}\n\n` })));
     assert.ok(!text.includes('the-key'), type);
@@ -439,19 +444,18 @@ test('every version gets the same allowance, and none always goes first', () => 
   for (const repetitions of [0, 7, 1.5, NaN]) assert.throws(() => plan(repetitions), /repetitions/);
 });
 
-test('a live pilot needs the exact amount, a model, a key of its own and enforced isolation', () => {
-  const good = { confirm: 'spend-up-to-1440000-input-and-72000-output-tokens-with-gpt-6.1-terra', key: 'k', platform: 'darwin', model: 'gpt-6.1-terra', repetitions: 1 };
+test('a live pilot needs the exact amount, a model, no key in a variable and enforced isolation', () => {
+  const good = { confirm: 'spend-up-to-1440000-input-and-72000-output-tokens-with-gpt-6.1-terra', platform: 'darwin', model: 'gpt-6.1-terra', repetitions: 1, env: {} };
   assert.doesNotThrow(() => checkLive(good));
-  for (const change of [{ confirm: undefined }, { confirm: 'yes' }, { key: undefined }, { key: '' }, { platform: 'linux' }, { model: undefined }, { model: 'gpt-6.3-astra' }, { model: 'gpt-6.1-terra-pro' }, { model: 'gpt 6' }, { confirm: good.confirm.replace('-with-gpt-6.1-terra', '') }, { repetitions: 2 }]) assert.throws(() => checkLive({ ...good, ...change }), /pilot/i, JSON.stringify(change));
+  for (const change of [{ confirm: undefined }, { confirm: 'yes' }, { env: { SKILLBRIDGE_PILOT_KEY: 'x' } }, { env: { SKILLBRIDGE_PILOT_KEY: '' } }, { platform: 'linux' }, { model: undefined }, { model: 'gpt-6.3-astra' }, { model: 'gpt-6.1-terra-pro' }, { model: 'gpt 6' }, { confirm: good.confirm.replace('-with-gpt-6.1-terra', '') }, { repetitions: 2 }]) assert.throws(() => checkLive({ ...good, ...change }), /pilot/i, JSON.stringify(change));
   assert.notEqual(ceiling(2, 'm').confirmation, ceiling(1, 'm').confirmation, 'an approval for one repetition must not start two');
   assert.notEqual(ceiling(1, 'n').confirmation, ceiling(1, 'm').confirmation, 'an approval for one model must not start another');
   assert.throws(() => checkLive({ ...good, confirm: undefined }), /with-gpt-6\.1-terra/, 'the message names the model');
 });
 
 test('the function that spends money asks for the approval itself', async () => {
-  const approved = { model: 'm', key: 'not-a-real-key', repetitions: 1, confirm: ceiling(1, 'm').confirmation };
-  for (const change of [{ confirm: undefined }, { model: 'other' }, { repetitions: 2 }]) await assert.rejects(live({ ...approved, ...change }), /costs money/, JSON.stringify(change));
-  await assert.rejects(live({ ...approved, key: '' }), /SKILLBRIDGE_PILOT_KEY/);
+  const approved = { model: 'm', repetitions: 1, confirm: ceiling(1, 'm').confirmation }, askKey = () => assert.fail('the key was asked for');
+  for (const change of [{ confirm: undefined }, { model: 'other' }, { repetitions: 2 }]) await assert.rejects(live({ ...approved, ...change }, { askKey }), /costs money/, JSON.stringify(change));
 });
 
 test('one approval is for one pilot, also when two are started at once', async t => {
@@ -464,13 +468,47 @@ test('one approval is for one pilot, also when two are started at once', async t
   assert.deepEqual([JSON.parse(await fs.readFile(file, 'utf8')), await fs.readdir(dir)], [{ runs: [1] }, [path.basename(file)]]);
 });
 
-test('the pilot does not pick up a key that is already in the environment, and passes none on', async () => {
-  const source = await fs.readFile(path.join(ROOT, 'scripts/pilot/run.js'), 'utf8');
-  assert.ok(!/OPENAI_API_KEY|ANTHROPIC_API_KEY/.test(source));
-  assert.deepEqual([...source.matchAll(/process\.env\.(\w+)/g)].map(m => m[1]), ['SKILLBRIDGE_PILOT_KEY', 'SKILLBRIDGE_PILOT_KEY']);
-  assert.ok(source.includes('delete process.env.SKILLBRIDGE_PILOT_KEY'));
+test('a key in a variable is never used, and stops a live pilot', async () => {
+  const sources = await Promise.all(['run.js', 'key.js', 'meter.js'].map(f => fs.readFile(path.join(ROOT, 'scripts/pilot', f), 'utf8')));
+  assert.ok(!/OPENAI_API_KEY|ANTHROPIC_API_KEY|process\.env[.[]/.test(sources.join('\n')));
   const refused = (args, env = {}) => { try { execFileSync(process.execPath, ['scripts/pilot/run.js', '--live', ...args], { cwd: ROOT, env: { PATH: process.env.PATH, ...env }, encoding: 'utf8', stdio: 'pipe' }); return null; } catch (error) { return error.stderr; } };
   assert.match(refused(['--model', 'm']), /costs money/);
-  assert.match(refused(['--model', 'm', '--confirm', ceiling(1, 'other').confirmation], { SKILLBRIDGE_PILOT_KEY: 'not-a-real-key' }), /costs money/);
-  assert.match(refused(['--model', 'm', '--confirm', ceiling(1, 'm').confirmation], { OPENAI_API_KEY: 'not-a-real-key' }), /SKILLBRIDGE_PILOT_KEY/);
+  assert.match(refused(['--model', 'm', '--confirm', ceiling(1, 'other').confirmation]), /costs money/);
+  assert.match(refused(['--model', 'm', '--confirm', ceiling(1, 'm').confirmation], { SKILLBRIDGE_PILOT_KEY: 'sk-old' }), /could read a key in a variable/);
+});
+
+const KEY = 'sk-proj-' + 'a1B2_c3-'.repeat(6);
+/** Something that behaves like a terminal, and what was shown in it. */
+function terminal(...typed) {
+  const input = new PassThrough(), shown = [], raw = [];
+  Object.assign(input, { isTTY: true, setRawMode: on => raw.push(on) });
+  for (const part of typed) input.write(part);
+  return { input, output: { write: text => shown.push(text) }, shown, raw };
+}
+
+test('the key is asked for without showing it, and only in a terminal', async () => {
+  for (const typed of [[KEY + '\r'], [KEY.slice(0, 9), KEY.slice(9), '\n'], ['\x1b[200~' + KEY + '\x1b[201~', '\r'], ['  ' + KEY + ' \r'], [KEY + 'x\x7f\r']]) {
+    const t = terminal(...typed);
+    assert.equal(await readKey(t), KEY);
+    assert.deepEqual(t.raw, [true, false], 'the terminal is left as it was');
+    assert.ok(!t.shown.join('').includes('sk-'), t.shown.join(''));
+  }
+  for (const [typed, reason] of [['\x03', /Cancelled/], [KEY + '\x03', /Cancelled/], ['\r', /does not look like/], ['hello\r', /does not look like/], [`${KEY} ${KEY}\r`, /does not look like/]]) {
+    const t = terminal(typed);
+    await assert.rejects(readKey(t), error => reason.test(error.message) && !error.message.includes('sk-'));
+    assert.deepEqual(t.raw, [true, false]);
+  }
+  await assert.rejects(readKey({ ...terminal(KEY + '\r'), input: Object.assign(new PassThrough(), { isTTY: false }) }), /terminal/);
+});
+
+test('the key is checked without costs, and nothing of an answer is repeated', async t => {
+  const seen = [];
+  const provider = async (status, body) => { const server = http.createServer((q, a) => { seen.push([q.method, q.url, q.headers.authorization]); a.writeHead(status); a.end(typeof body === 'string' ? body : JSON.stringify(body)); }); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); t.after(() => server.close()); return `http://127.0.0.1:${server.address().port}/v1`; };
+  assert.deepEqual(await checkKey(KEY, 'm', await provider(200, { data: [{ id: 'm' }] })), []);
+  assert.deepEqual(await checkKey(KEY, 'm', await provider(200, { data: [{ id: 'm' }, { id: 'n' }] })), ['n']);
+  const refusals = [[200, { data: [{ id: 'n' }] }, /may not use m/], [200, 'x', /no list/], [401, { error: { code: 'invalid_api_key', message: `Incorrect API key provided: ${KEY}` } }, /status 401, invalid_api_key/], [429, { error: { code: 'project_spend_limit_exceeded' } }, /project_spend_limit_exceeded/], [403, KEY, /status 403\./]];
+  for (const [status, body, reason] of refusals) await assert.rejects(checkKey(KEY, 'm', await provider(status, body)), error => reason.test(error.message) && /Nothing was spent/.test(error.message) && !error.message.includes(KEY));
+  await assert.rejects(checkKey(KEY, 'm', 'http://127.0.0.1:1/v1'), /could not be reached/);
+  assert.ok(seen.every(([method, url, authorization]) => method === 'GET' && url === '/v1/models' && authorization === 'Bearer ' + KEY));
+  for (const strange of ['null', '{}', '', JSON.stringify({ error: { code: KEY } }), JSON.stringify({ error: { code: 5 } })]) assert.equal(errorCode(strange), null, strange);
 });

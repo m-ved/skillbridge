@@ -2,6 +2,10 @@
 
 Newest first. Add an entry when a choice would otherwise look arbitrary to the next maintainer.
 
+## 17. The pilot asks for its key and takes none from the environment
+
+The first plan was a variable that the pilot removes from its own environment at the start. That does not help. macOS keeps the variables that a program was started with, and any program of the same user can read them, also in our sandbox. We tried rules against it, up to refusing everything by default, and none worked. So the key is typed into the pilot, after everything that can fail for free.
+
 ## 16. The pilot compares with native skills, behind a meter
 
 A converted skill that fails says little by itself: the model may fail at the task as well. So every situation also runs with skills written by hand for the agent. The criteria are files, tags and markers, and a scripted bad performance has to fail each scenario before a live run makes sense.

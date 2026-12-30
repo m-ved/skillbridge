@@ -70,9 +70,9 @@ The proxy also refuses, before anything is sent:
 
 - **Projects:** each run gets a new folder with synthetic files and a Git repository without a remote. Your home folder, other disks and the temporary files of other programs cannot be read.
 - **Network:** the agent can reach the proxy and nothing else. The proxy forwards one address, `https://api.openai.com/v1/responses`.
-- **Key:** the agent only has the password of the run. The real key stays in the memory of the pilot, is removed from its environment, and is not written or printed. Error messages of the provider can repeat parts of a key, so only their number is passed on.
-- **No key by accident:** only `SKILLBRIDGE_PILOT_KEY` is read. Keys and sign-ins that already exist are ignored.
-- **No start by accident:** a live run needs `--live`, a model, the exact amount **and that model** as text, the key, macOS, a sound dry run with that model, and a complete canary before each run. It refuses to start while the results of an earlier one are there: one approval is for one pilot.
+- **Key:** the agent only has the password of the run. The pilot asks for the real key itself, after the dry run, and keeps it in its memory. It is not shown, written or passed on. It must not be in a variable: macOS shows the variables that a program was started with to every other program of the same user, and the sandbox cannot prevent that. The pilot refuses to start if it finds one. Error messages of the provider can repeat parts of a key, so only their number is passed on.
+- **No key by accident:** keys and sign-ins that already exist are never used.
+- **No start by accident:** a live run needs `--live`, a model, the exact amount **and that model** as text, macOS, a sound dry run with that model, and a complete canary before each run. It refuses to start while the results of an earlier one are there: one approval is for one pilot.
 - **Judging:** nothing from the project is run after the agent has ended. What a run left behind is collected under the same rules as the agent, so the system refuses what the agent could not read, even if it replaced a file or folder with a link.
 - **What leaves the machine:** the synthetic skills and files, the output of commands that the model runs in the test folder, and what Codex itself adds, such as its instructions, the date and the path of the folder.
 
@@ -92,11 +92,19 @@ The dry run starts the real Codex with the same proxy, limits and isolation, but
 
 ## Live run, after approval
 
-The key has to be a new one with a spending limit at the provider, entered by its owner in their own terminal, and deleted afterwards:
+Prepare it at the provider, as the owner of the account:
+
+1. A **new project** only for this, with nothing else in it.
+2. In its limits, allow **only the approved model**.
+3. A **monthly spend limit with "Enforce a hard limit" switched on**, for the project and for the key. Without that switch it is only a notice. $3 leaves room above the ceiling of $2.16. The provider says that enforcement can lag a little, so also keep automatic recharging off.
+4. A **new key** in this project, restricted to writing responses and reading the list of models. It is shown once.
+
+Then, in your own terminal:
 
 ```bash
-read -rs SKILLBRIDGE_PILOT_KEY && export SKILLBRIDGE_PILOT_KEY
 npm run pilot -- --live --model gpt-6.1-terra --confirm spend-up-to-1440000-input-and-72000-output-tokens-with-gpt-6.1-terra
 ```
+
+The pilot first repeats the dry run. Then it asks for the key, and checks with a free request that the key works and may use the model. Up to here, nothing is spent and the approval is not used up. After the last run, delete the key at the provider.
 
 `--repeat 6` is stage 2. It has another amount, and so needs another approval. So does another model, because it has another price. A ChatGPT sign-in is not supported, because the agent itself would have to hold it.

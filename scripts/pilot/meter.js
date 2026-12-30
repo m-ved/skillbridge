@@ -5,6 +5,7 @@
 // final report of the provider replaces the reservation. Whatever is uncertain,
 // such as a broken connection, stays counted in full.
 import http from 'node:http';
+import { errorCode } from './key.js';
 
 /** Input counts cached tokens in full, and output counts reasoning, as the provider reports them. */
 export const LIMITS = Object.freeze({
@@ -130,7 +131,7 @@ export async function startMeter({ upstream, key, model, password, total = { req
       reply = await answer.text();
     } catch { stopped ??= 'a response did not arrive'; return refuse(502, 'The provider could not be reached'); }
     // An error of the provider can repeat parts of the key, so only its number is passed on.
-    if (entry.status !== 200) stopped ??= `the provider answered with status ${entry.status}`;
+    if (entry.status !== 200) stopped ??= `the provider answered with status ${entry.status}${errorCode(reply) ? `, ${errorCode(reply)}` : ''}`;
     if (entry.status !== 200) return refuse(entry.status, `The provider answered with status ${entry.status}`);
     const { finished, usage } = finalReport(reply);
     entry.finished = finished;

@@ -18,6 +18,7 @@ import { createIsolation, isolatedEnv, NOT_A_KEY } from '../compat/isolation.js'
 import { run } from '../compat/process.js';
 import { cleaned, cleaner, digest, steps } from './evidence.js';
 import { verdict } from './grade.js';
+import { checkKey, readKey } from './key.js';
 import { LIMITS, startMeter } from './meter.js';
 import { ARMS, compare, instructions, SCENARIOS } from './scenarios.js';
 
@@ -40,12 +41,12 @@ export function ceiling(repetitions, model) {
 }
 
 /** Everything that has to be true before a single token is spent. */
-export function checkLive({ confirm, key, platform, model, repetitions }) {
+export function checkLive({ confirm, platform, model, repetitions, env }) {
   // The model first: it decides the price, so there is no amount to approve without it.
   if (!/^[a-z0-9][a-z0-9.-]*$/i.test(model ?? '')) throw new Error('A live pilot needs --model, because the model decides the price.');
   const { confirmation } = ceiling(repetitions, model);
   if (confirm !== confirmation) throw new Error(`A live pilot costs money. If its owner has agreed, add --confirm ${confirmation}`);
-  if (!key) throw new Error('A live pilot needs a key made for it, in SKILLBRIDGE_PILOT_KEY. Other keys are not used on purpose.');
+  if (env.SKILLBRIDGE_PILOT_KEY !== undefined) throw new Error('SKILLBRIDGE_PILOT_KEY is set. The agent could read a key in a variable. Remove the variable, delete that key at the provider, and make a new one. The pilot will ask for it.');
   if (platform !== 'darwin') throw new Error('A live pilot needs enforced isolation, which exists for macOS only.');
 }
 
@@ -164,13 +165,22 @@ async function rehearse(model) {
   return sound;
 }
 
+async function askForKey(model) {
+  const key = await readKey(), others = await checkKey(key, model, PROVIDER);
+  console.log(`The key works and may use ${model}. ${others.length ? `It lists ${others.length} other models as well. The pilot refuses them, but check the restriction of the project.` : 'It lists no other model.'}`);
+  return key;
+}
+
 /**
  * The only function that can spend money, so it checks the approval itself.
- * `script` and `results` are for a rehearsal of this function.
+ * It asks for the key only after a sound dry run, and the approval is used up
+ * only after the provider has accepted the key.
+ * `script`, `results` and `askKey` are for a rehearsal of this function.
  */
-export async function live({ model, key, repetitions, confirm }, { script = () => undefined, results = RESULTS } = {}) {
-  checkLive({ confirm, key, platform: process.platform, model, repetitions });
+export async function live({ model, repetitions, confirm }, { script = () => undefined, results = RESULTS, askKey = askForKey } = {}) {
+  checkLive({ confirm, platform: process.platform, model, repetitions, env: process.env });
   if (!await rehearse(model)) return 1;
+  const key = await askKey(model);
   // The approval is used up here, before the first request.
   const total = { requests: 0, input: 0, output: 0 }, runs = [], tool = await run(['codex', '--version'], { env: isolatedEnv(os.tmpdir()) });
   const about = { skillbridge: VERSION, agent: tool.stdout.trim(), model, repetitions, started: new Date().toISOString(), limits: LIMITS };
@@ -191,7 +201,6 @@ export async function live({ model, key, repetitions, confirm }, { script = () =
 
 if (process.argv[1] && import.meta.url === pathToFileURL(await fs.realpath(process.argv[1])).href) {
   const { values } = parseArgs({ options: { live: { type: 'boolean' }, confirm: { type: 'string' }, model: { type: 'string' }, repeat: { type: 'string', default: '1' } } });
-  const key = process.env.SKILLBRIDGE_PILOT_KEY, repetitions = Number(values.repeat);
-  delete process.env.SKILLBRIDGE_PILOT_KEY; // From here on, no program that is started can inherit it.
-  process.exitCode = values.live ? await live({ model: values.model, key, repetitions, confirm: values.confirm }) : await rehearse(values.model ?? 'gpt-6.1-terra') ? 0 : 1;
+  const repetitions = Number(values.repeat);
+  process.exitCode = values.live ? await live({ model: values.model, repetitions, confirm: values.confirm }) : await rehearse(values.model ?? 'gpt-6.1-terra') ? 0 : 1;
 }

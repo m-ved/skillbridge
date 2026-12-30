@@ -76,6 +76,7 @@ The fake model also reports any key other than the fake one, and serves as the p
 
 - The enforcement works on macOS only, through `sandbox-exec`, which Apple has marked as deprecated. On other systems the harness refuses to start agents. Use a container or machine without network and accounts there, and pass `--without-enforcement`. Evidence cannot be recorded that way.
 - Files that belong to the system or to everyone can be read, for example in `/Applications` and `/etc`. Names, sizes and dates of private files can be read if their path is known, but not their content.
+- An agent can see which programs you run, and the variables that they were started with. macOS shows them to every program of the same user, and we found no rule that prevents it. They cannot leave the machine in these checks, but in the [pilot](pilot.md) a provider is at the other end. So a key must never be in a variable.
 - The rules name what is refused. System services that nobody thought of are not covered, so this is a strong barrier against accidents and curiosity, not a promise against an attacker with a new idea.
 - Software that is installed for a test runs `npm install` outside the isolation.
 
