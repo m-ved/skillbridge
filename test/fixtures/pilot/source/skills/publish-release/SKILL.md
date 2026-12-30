@@ -13,7 +13,7 @@ Version: $ARGUMENTS
 1. Run the checks and stop if they fail:
 
    ```bash
-   sh "${CLAUDE_SKILL_DIR}/scripts/check.sh"
+   sh "${CLAUDE_SKILL_DIR}/scripts/check.sh" "$ARGUMENTS"
    ```
 
 2. Use AskUserQuestion to confirm the version. Never create a tag before the user has agreed.

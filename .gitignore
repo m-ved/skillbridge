@@ -5,3 +5,4 @@ coverage/
 *.tgz
 skillbridge-out/
 .skillbridge-*/
+pilot-results/

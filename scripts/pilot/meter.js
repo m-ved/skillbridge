@@ -1,16 +1,21 @@
 // Stands between the agent and the provider. The agent can reach nothing else,
-// holds only a fake key, and is cut off when a limit is reached.
+// holds only a password for this meter, and is cut off when a limit is reached.
+//
+// Money is reserved before a request is sent: the most that it can cost. Only a
+// final report of the provider replaces the reservation. Whatever is uncertain,
+// such as a broken connection, stays counted in full.
 import http from 'node:http';
 
-/** Input counts cached tokens in full, as providers report them. */
+/** Input counts cached tokens in full, and output counts reasoning, as the provider reports them. */
 export const LIMITS = Object.freeze({
-  request: { output: 4_000 },
-  run: Object.freeze({ requests: 12, input: 200_000, output: 10_000, milliseconds: 240_000 }),
-  total: Object.freeze({ requests: 72, input: 600_000, output: 40_000 })
+  request: Object.freeze({ output: 4_000 }),
+  run: Object.freeze({ requests: 12, input: 160_000, output: 8_000, milliseconds: 240_000 })
 });
 const ROUTE = '/v1/responses';
-// English text has about four characters per token. Three overestimates, which is the safe side.
-const estimate = text => Math.ceil(Buffer.byteLength(text) / 3);
+const LEAST_OUTPUT = 16; // The provider accepts no smaller limit.
+
+/** All that Codex sends. Anything else could change the price, or refer to something that is not in the request. */
+const FIELDS = new Set(['model', 'instructions', 'input', 'tools', 'tool_choice', 'parallel_tool_calls', 'reasoning', 'store', 'stream', 'include', 'service_tier', 'prompt_cache_key', 'text', 'client_metadata', 'max_output_tokens']);
 
 /** Tools that the agent runs itself. Everything else runs at the provider: it costs extra, and reaches places that the isolation does not cover. */
 const isLocal = tool => tool?.type === 'function' || tool?.type === 'custom' || tool?.type === 'namespace' || (tool?.type === 'tool_search' && tool.execution === 'client');
@@ -26,53 +31,114 @@ function foreignTool(tools) {
   return null;
 }
 
+/** Content that is only referred to has a size, and a price, that nobody here can see. */
+function reference(value) {
+  if (Array.isArray(value)) { for (const part of value) { const found = reference(part); if (found) return found; } return null; }
+  if (!value || typeof value !== 'object') return null;
+  if (value.type === 'item_reference') return value.type;
+  for (const name of ['file_id', 'file_url']) if (value[name]) return name;
+  if (typeof value.image_url === 'string' && !value.image_url.startsWith('data:')) return 'image_url';
+  return reference(Object.values(value));
+}
+
+/** Why a request must not be sent, whatever the limits say, or null. */
+function objection(body, model) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return 'request: not an object';
+  const field = Object.keys(body).find(name => !FIELDS.has(name));
+  if (field) return `request: the field ${field} is not known`;
+  if (body.model !== model) return `model: ${body.model} was not approved`;
+  const input = Array.isArray(body.input) ? body.input : [];
+  const tool = foreignTool([body, ...input].flatMap(part => part?.tools ?? []));
+  if (tool) return `tools: ${tool} would run at the provider`;
+  const referred = reference(input);
+  return referred ? `request: ${referred} refers to something outside the request` : null;
+}
+
+const commonStart = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return i; };
+
+/** The last word of the provider on a response: how it ended and what it cost. Reports in between do not count. */
+function finalReport(reply) {
+  let report = { finished: null, usage: null };
+  for (const [, data] of reply.matchAll(/^data: (\{.*\})\r?$/gm)) {
+    let event;
+    try { event = JSON.parse(data); } catch { continue; }
+    const ending = /^response\.(completed|incomplete|failed)$/.exec(event.type)?.[1];
+    if (!ending) continue;
+    const { input_tokens: input, output_tokens: output } = event.response?.usage ?? {};
+    report = { finished: ending, usage: [input, output].every(n => Number.isInteger(n) && n >= 0) ? { input, output } : null };
+  }
+  return report;
+}
+
 /**
- * @param {{ upstream: string, key: string, total?: { requests: number, input: number, output: number } }} options
- *   `total` is shared by all runs of a pilot.
+ * @param {{ upstream: string, key: string, model: string, password: string, total?: { requests: number, input: number, output: number } }} options
+ *   `password` is what the agent has to show, so that no other program on this machine can spend anything.
+ *   `total` adds up all runs of a pilot.
  */
-export async function startMeter({ upstream, key, total = { requests: 0, input: 0, output: 0 } }) {
-  const used = { requests: 0, input: 0, output: 0 }, sent = [];
-  let stopped = null, last = Promise.resolve();
+export async function startMeter({ upstream, key, model, password, total = { requests: 0, input: 0, output: 0 } }) {
+  const used = { requests: 0, input: 0, output: 0 }, requests = [], sent = [];
+  const closing = new AbortController(), deadline = AbortSignal.timeout(LIMITS.run.milliseconds);
+  let stopped = null, last = Promise.resolve(), before = null;
+  const add = (input, output) => { for (const count of [used, total]) { count.input += input; count.output += output; } };
+
+  /**
+   * The most that a request can count as input. A token stands for at least one byte. The part
+   * that was in the request before has been counted by the provider, so it is known better.
+   */
+  function most(bytes) {
+    return before ? Math.min(bytes.length, before.input + bytes.length - commonStart(before.bytes, bytes)) : bytes.length;
+  }
 
   /** The limit that a request would break, or null. */
   function broken(input) {
-    for (const [scope, count] of [['run', used], ['total', total]]) {
-      if (count.requests + 1 > LIMITS[scope].requests) return `requests per ${scope}`;
-      if (count.input + input > LIMITS[scope].input) return `input per ${scope}`;
-      if (count.output >= LIMITS[scope].output) return `output per ${scope}`;
-    }
+    if (used.requests + 1 > LIMITS.run.requests) return 'limit: requests per run';
+    if (used.input + input > LIMITS.run.input) return 'limit: input per run';
+    if (used.output + LEAST_OUTPUT > LIMITS.run.output) return 'limit: output per run';
     return null;
   }
 
   async function forward(text, response) {
-    const body = JSON.parse(text), input = estimate(text);
-    const foreign = foreignTool([body, ...(Array.isArray(body.input) ? body.input : [])].flatMap(part => part?.tools ?? []));
-    stopped ??= foreign ? `tools: ${foreign} would run at the provider` : broken(input);
-    if (stopped) { response.writeHead(429, { 'content-type': 'application/json' }); response.end(JSON.stringify({ error: { message: `The pilot stopped: ${stopped}`, type: 'pilot_limit' } })); return; }
-    body.max_output_tokens = Math.min(body.max_output_tokens ?? Infinity, LIMITS.request.output, LIMITS.run.output - used.output, LIMITS.total.output - total.output);
+    const refuse = (status, message) => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify({ error: { message, type: 'pilot' } })); };
+    if (closing.signal.aborted) return refuse(503, 'The run is over');
+    let body = null;
+    try { body = JSON.parse(text); } catch { /* Answered below. */ }
+    const bytes = Buffer.from(text), input = most(bytes);
+    stopped ??= objection(body, model) ?? broken(input);
+    if (stopped) return refuse(429, 'The pilot stopped: ' + stopped);
+    const output = Math.min(LIMITS.request.output, LIMITS.run.output - used.output);
+    const entry = { status: null, finished: null, reported: false, input, output };
     for (const count of [used, total]) count.requests++;
+    requests.push(entry);
     sent.push(text);
-    let reply = '', status = 502, type = 'application/json', usage = null;
+    add(input, output);
+    let reply;
     try {
-      const answer = await fetch(upstream + ROUTE.slice('/v1'.length), { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', accept: 'text/event-stream' }, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(LIMITS.run.milliseconds) });
-      ({ status } = answer);
-      type = answer.headers.get('content-type') ?? type;
+      const answer = await fetch(upstream + ROUTE.slice('/v1'.length), {
+        method: 'POST', redirect: 'error', signal: AbortSignal.any([closing.signal, deadline]),
+        headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', accept: 'text/event-stream' },
+        body: JSON.stringify({ ...body, max_output_tokens: output, service_tier: 'default', store: false })
+      });
+      entry.status = answer.status;
       reply = await answer.text();
-      for (const [, data] of reply.matchAll(/^data: (\{.*\})$/gm)) usage = JSON.parse(data).response?.usage ?? usage;
-    } catch (error) { reply = JSON.stringify({ error: { message: 'The provider could not be reached: ' + error.name } }); }
-    // Without a report, assume the worst that was possible.
-    for (const count of [used, total]) {
-      count.input += usage?.input_tokens ?? input;
-      count.output += usage?.output_tokens ?? body.max_output_tokens;
+    } catch { return refuse(502, 'The provider could not be reached'); }
+    // An error of the provider can repeat parts of the key, so only its number is passed on.
+    if (entry.status !== 200) return refuse(entry.status, `The provider answered with status ${entry.status}`);
+    const { finished, usage } = finalReport(reply);
+    entry.finished = finished;
+    if (usage) {
+      add(usage.input - input, usage.output - output);
+      Object.assign(entry, usage, { reported: true });
+      before = { bytes, input: usage.input };
     }
-    response.writeHead(status, { 'content-type': type });
-    response.end(reply);
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    response.end(reply.replaceAll(key, '[removed]'));
   }
 
   const server = http.createServer(async (request, response) => {
     let text = '';
+    request.setEncoding('utf8');
     for await (const chunk of request) text += chunk;
-    if (request.method !== 'POST' || request.url !== ROUTE) { response.writeHead(403); return response.end(); }
+    if (request.method !== 'POST' || request.url !== ROUTE || request.headers.authorization !== `Bearer ${password}`) { response.writeHead(403); return response.end(); }
     // One after the other, so that no two requests are checked against the same count.
     last = last.then(() => forward(text, response)).catch(() => { response.destroy(); });
   });
@@ -81,7 +147,13 @@ export async function startMeter({ upstream, key, total = { requests: 0, input: 
     url: `http://127.0.0.1:${server.address().port}`,
     used: () => ({ ...used }),
     stopped: () => stopped,
-    sent: () => sent.join('\n'),
-    close: () => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); })
+    requests: () => requests.map(entry => ({ ...entry })),
+    sent: () => [...sent],
+    /** Nothing is sent or counted after this has resolved. */
+    async close() {
+      closing.abort();
+      await last;
+      await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
+    }
   };
 }

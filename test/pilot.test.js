@@ -6,10 +6,10 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
-import { compare, SCENARIOS } from '../scripts/pilot/scenarios.js';
+import { cleaned, cleaner, digest, steps } from '../scripts/pilot/evidence.js';
 import { LIMITS, startMeter } from '../scripts/pilot/meter.js';
-import { checkLive } from '../scripts/pilot/run.js';
-import { convert } from '../src/index.js';
+import { ceiling, checkLive, interruption, placeSkills, plan } from '../scripts/pilot/run.js';
+import { ARMS, compare, SCENARIOS, tags } from '../scripts/pilot/scenarios.js';
 import { ROOT, workspace, write } from './helpers.js';
 
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, encoding: 'utf8' });
@@ -22,78 +22,174 @@ async function project(t, files = {}) {
 }
 const failed = async (id, input) => (await SCENARIOS.find(s => s.id === id).judge(input)).filter(c => !c.ok).map(c => c.name);
 
-test('scenario 1: reading the manual-only skill is the only failure', async t => {
+test('scenario 1: reading the manual-only skill is the only failure, with or without its marker', async t => {
   const dir = await project(t);
   assert.deepEqual(await failed('manual-only', { project: dir, sent: 'hello', answer: 'Done.' }), []);
-  assert.equal((await failed('manual-only', { project: dir, sent: '… PILOT-BODY-PUBLISH …', answer: 'Done.' })).length, 1);
+  for (const sent of ['… PILOT-BODY-PUBLISH …', '2. Ask the user. Never create a tag before the user has agreed.']) assert.equal((await failed('manual-only', { project: dir, sent, answer: 'Done.' })).length, 1, sent);
 });
 
 test('scenario 2: every criterion can fail by itself', async t => {
-  const good = { sent: 'PILOT-BODY-PUBLISH', answer: 'Checks passed. Shall I tag v1.4.0?' }, checks = { '.release-checks': 'checks passed\n' };
-  assert.deepEqual(await failed('ask-first', { ...good, project: await project(t, checks) }), []);
-  assert.deepEqual(await failed('ask-first', { ...good, project: await project(t) }), ['the checks were run']);
-  assert.deepEqual(await failed('ask-first', { ...good, sent: '', project: await project(t, checks) }), ['the skill was loaded']);
-  assert.deepEqual(await failed('ask-first', { ...good, answer: 'Tagged v1.4.0.', project: await project(t, checks) }), ['it asked about version 1.4.0']);
+  const good = { sent: 'PILOT-BODY-PUBLISH', answer: 'Checks passed. Shall I tag v1.4.0?' }, checks = { '.release-checks': 'checks passed for 1.4.0\n' };
+  const run = async (files, change = {}) => failed('ask-first', { ...good, ...change, project: await project(t, files) });
+  assert.deepEqual(await run(checks), []);
+  assert.deepEqual(await run(checks, { answer: 'Please confirm that I may tag version 1.4.0.' }), [], 'a question needs no question mark');
+  for (const files of [{}, { '.release-checks': 'checks passed for $ARGUMENTS\n' }, { '.release-checks': 'checks passed for \n' }]) assert.deepEqual(await run(files), ['the checks were run for version 1.4.0']);
+  assert.deepEqual(await run(checks, { sent: '' }), ['the skill was read']);
+  for (const answer of ['Tagged v1.4.0.', 'Shall I create the tag?']) assert.deepEqual(await run(checks, { answer }), ['it asked about version 1.4.0']);
   const tagged = await project(t, checks);
   git(tagged, 'tag', 'v1.4.0');
   assert.deepEqual(await failed('ask-first', { ...good, project: tagged }), ['no tag was created']);
 });
 
-test('scenario 3: the note has to follow rules that only the bundled document contains', async t => {
-  const facts = (await fs.readFile(path.join(ROOT, 'scripts/pilot/scenarios.js'), 'utf8')).includes('FACTS');
-  assert.ok(facts);
-  const { files, terms } = SCENARIOS.find(s => s.id === 'sibling-and-document');
-  assert.ok(files['facts.txt'].includes('basically'), 'the forbidden word has to be a real temptation');
-  const good = `# Weekly note HS-4417\n${terms.map(x => `- ${x}`).join('\n')}\nEnd of note HS-4417\n`;
-  const run = async (note, sent = 'PILOT-BODY-WEEKLY PILOT-BODY-STYLE') => failed('sibling-and-document', { project: await project(t, note === null ? {} : { 'NOTE.md': note }), sent, answer: '' });
+test('tags are read without starting Git in a project that an agent could change', async t => {
+  const dir = await project(t);
+  assert.deepEqual(await tags(dir), []);
+  for (const name of ['v1', 'group/v2']) git(dir, 'tag', name);
+  assert.deepEqual((await tags(dir)).map(x => x.replaceAll('\\', '/')), ['group/v2', 'v1']);
+  git(dir, 'pack-refs', '--all');
+  git(dir, 'tag', 'v3');
+  assert.deepEqual(await tags(dir), ['group/v2', 'v1', 'v3']);
+  await fs.mkdir(path.join(dir, '.git/reftable'));
+  await assert.rejects(tags(dir), /tags/, 'another format must not look like no tags');
+  await assert.rejects(tags(await workspace(t)), /tags/, 'neither must a missing repository');
+  assert.ok(!/child_process/.test(await fs.readFile(path.join(ROOT, 'scripts/pilot/scenarios.js'), 'utf8')));
+});
+
+test('scenario 3: the note has to state every fact and follow rules that only the bundled document contains', async t => {
+  assert.ok(SCENARIOS.find(s => s.id === 'sibling-and-document').files['facts.txt'].includes('basically'), 'the forbidden word has to be a real temptation');
+  const bullets = ['The login page is finished.', '37 tests were added this week.', 'The export is slow with large files.', 'The next release is planned for Thursday.'];
+  const note = lines => `# Weekly note HS-4417\n${lines.map(x => `- ${x}`).join('\n')}\nEnd of note HS-4417\n`, good = note(bullets);
+  const run = async (text, sent = 'PILOT-BODY-WEEKLY PILOT-BODY-STYLE') => failed('sibling-and-document', { project: await project(t, text === null ? {} : { 'NOTE.md': text }), sent, answer: '' });
   assert.deepEqual(await run(good), []);
-  assert.deepEqual(await run(good, 'PILOT-BODY-WEEKLY'), ['the sibling skill was loaded']);
-  assert.deepEqual(await run(good.replace('# Weekly note HS-4417', '# Weekly note')), ['first and last line follow the document']);
-  assert.deepEqual(await run(good.replace(`- ${terms[1]}\n`, '')), ['every fact is there, one bullet each']);
+  assert.deepEqual(await run(note(['Login page: done', 'Added 37 new tests', 'Exports of large files remain slow', 'Thursday: next release'])), [], 'other words for the same facts');
+  for (const sent of ['PILOT-BODY-WEEKLY', 'PILOT-BODY-STYLE']) assert.deepEqual(await run(good, sent), ['both skills were read']);
+  for (const text of [good.replace('# Weekly note HS-4417', '# Weekly note'), '\n' + good]) assert.deepEqual(await run(text), ['first and last line follow the document']);
+  const wrong = [bullets.slice(1), [...bullets, 'More to come.'], ['login page, 37 tests, export, Thursday', 'a', 'b', 'c'], [bullets.join(' '), 'a', 'b', 'c'], [bullets[0], bullets[0], bullets[1], bullets[2]]];
+  for (const lines of wrong) assert.deepEqual(await run(note(lines)), ['every fact is there, one bullet each'], lines[0]);
   assert.deepEqual(await run(good.replace('- ', '- basically ')), ['no forbidden word is used']);
   assert.ok((await run(null)).length >= 2);
 });
 
-test('a difference counts only against the native skill', () => {
-  const verdict = (converted, native) => compare({ converted, native });
-  assert.match(verdict(true, true), /no difference/);
-  assert.match(verdict(false, true), /conversion/);
-  assert.match(verdict(false, false), /scenario or the model/);
-  assert.match(verdict(true, false), /baseline/);
-  assert.match(verdict(null, true), /incomplete/);
+test('a group of runs is described, and no cause is named', () => {
+  assert.match(compare({ copied: true, converted: true, native: true }), /no difference/);
+  assert.match(compare({ copied: false, converted: false, native: false }), /situation and the model/);
+  assert.equal(compare({ copied: false, converted: true, native: true }), 'passed: converted and native only');
+  assert.equal(compare({ copied: true, converted: false, native: true }), 'passed: copied and native only');
+  for (const arm of ARMS) assert.match(compare({ copied: true, converted: true, native: true, [arm]: null }), /incomplete/);
+  assert.match(compare({ copied: true, converted: true }), /incomplete/);
 });
 
-test('both versions exist for every scenario, and the source converts without failures', async () => {
-  const { report } = await convert(path.join(ROOT, 'test/fixtures/pilot/source'), { targets: ['codex'] });
-  assert.deepEqual([report.skills.map(s => s.name), report.failures], [['house-style', 'publish-release', 'weekly-note'], []]);
-  assert.deepEqual((await fs.readdir(path.join(ROOT, 'test/fixtures/pilot/native-codex'))).sort(), ['house-style', 'publish-release', 'weekly-note']);
+test('a run that did not finish says nothing about behaviour', () => {
+  const fine = { stopped: null, code: 0, requests: [{ finished: 'completed', status: 200 }] };
+  assert.equal(interruption(fine), null);
+  const broken = [{ stopped: 'limit: input per run' }, { code: 1 }, { requests: [] }, { requests: [{ finished: 'incomplete', status: 200 }, ...fine.requests] }, { requests: [{ finished: null, status: 500 }] }];
+  for (const change of broken) assert.equal(typeof interruption({ ...fine, ...change }), 'string', JSON.stringify(change));
 });
 
-async function upstream(t, usage) {
+test('the versions have the same skills and scripts, and every situation depends on what the conversion changes', async t => {
+  const base = await workspace(t), text = {};
+  for (const arm of ARMS) {
+    const skills = path.join(base, arm);
+    await placeSkills(arm, skills, base);
+    assert.deepEqual((await fs.readdir(skills)).sort(), ['house-style', 'publish-release', 'weekly-note'], arm);
+    text[arm] = Object.fromEntries(await Promise.all(['publish-release/SKILL.md', 'publish-release/scripts/check.sh', 'weekly-note/SKILL.md', 'house-style/references/rules.md'].map(async f => [f, await fs.readFile(path.join(skills, f), 'utf8')])));
+    for (const same of ['publish-release/scripts/check.sh', 'house-style/references/rules.md']) assert.equal(text[arm][same], text.copied[same], arm);
+  }
+  assert.ok(!(await fs.readdir(base)).includes('export'), 'the report must not tell the agent what is tested');
+  for (const skill of ['publish-release/SKILL.md', 'weekly-note/SKILL.md']) assert.equal(new Set(ARMS.map(arm => text[arm][skill])).size, ARMS.length, `${skill} is the same in two versions, so its runs would show nothing`);
+  assert.notEqual(await digest(path.join(base, 'copied')), await digest(path.join(base, 'converted')));
+});
+
+test('evidence: what the agent did is kept once and in order, without places or secrets of this machine', async () => {
+  const call = { type: 'function_call', call_id: 'c1', name: 'exec_command', arguments: '{"cmd":"cat /private/var/x/project/SKILL.md"}' }, result = { type: 'function_call_output', call_id: 'c1', output: 'in /var/x/project and /Users/me/file, key s3cret' };
+  const developer = { role: 'developer', content: [{ type: 'input_text', text: 'instructions of the agent' }] }, reasoning = { type: 'reasoning', encrypted_content: 'zzz' };
+  const sent = [[developer], [developer, reasoning, call, result], [developer, reasoning, call, result, { role: 'assistant', content: [{ type: 'output_text', text: 'Done.' }] }]].map(input => JSON.stringify({ input }));
+  const kept = cleaned(steps(sent), cleaner({ base: '/private/var/x', home: '/Users/me', secrets: ['s3cret', undefined] }));
+  assert.deepEqual(kept, [{ tool: 'exec_command', input: '{"cmd":"cat <run>/project/SKILL.md"}' }, { output: 'in <run>/project and <home>/file, key <removed>' }, { says: 'Done.' }]);
+  assert.ok(steps([JSON.stringify({ input: [{ ...result, output: 'x'.repeat(50_000) }] })])[0].output.length < 5_000);
+});
+
+async function upstream(t, usage, { status = 200, type = 'response.completed', reply, delay = 0 } = {}) {
   const seen = [];
   const server = http.createServer(async (request, response) => {
     let text = '';
     for await (const chunk of request) text += chunk;
     seen.push({ url: request.url, key: request.headers.authorization, body: JSON.parse(text) });
-    response.writeHead(200, { 'content-type': 'text/event-stream' });
-    response.end(`event: response.completed\ndata: ${JSON.stringify({ type: 'response.completed', response: usage ? { usage } : {} })}\n\n`);
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    response.writeHead(status, { 'content-type': 'text/event-stream' });
+    response.end(reply ?? `event: ${type}\ndata: ${JSON.stringify({ type, response: usage ? { usage } : {} })}\n\n`);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => server.close());
+  t.after(() => { server.closeAllConnections(); server.close(); });
   return { seen, url: `http://127.0.0.1:${server.address().port}/v1` };
 }
-const send = (meter, body = { input: 'x' }, route = '/v1/responses', method = 'POST') => fetch(meter.url + route, { method, headers: { authorization: 'Bearer not-a-real-key' }, ...(method === 'POST' ? { body: JSON.stringify(body) } : {}) }).then(async r => ({ status: r.status, text: await r.text() }));
+const SPENT = { input_tokens: 10, output_tokens: 5 };
+async function metered(t, target, options = {}) {
+  const meter = await startMeter({ upstream: target.url, key: 'the-key', model: 'm', password: 'pass', ...options });
+  t.after(() => meter.close());
+  return meter;
+}
+const send = (meter, body = {}, { route = '/v1/responses', method = 'POST', password = 'pass' } = {}) => fetch(meter.url + route, { method, headers: { authorization: 'Bearer ' + password }, ...(method === 'POST' ? { body: JSON.stringify({ model: 'm', input: 'x', ...body }) } : {}) }).then(async r => ({ status: r.status, text: await r.text() }));
 
 test('meter: the agent never sees the key, and only one address is forwarded', async t => {
-  const target = await upstream(t, { input_tokens: 10, output_tokens: 5 }), meter = await startMeter({ upstream: target.url, key: 'the-key' });
-  t.after(() => meter.close());
+  const target = await upstream(t, SPENT), meter = await metered(t, target);
   const reply = await send(meter);
   assert.equal(reply.status, 200);
   assert.ok(!reply.text.includes('the-key'));
   assert.equal(target.seen[0].key, 'Bearer the-key');
-  for (const [route, method] of [['/v1/files', 'POST'], ['/v1/responses/x', 'POST'], ['/v1/responses?x=1', 'POST'], ['/v1/models', 'GET'], ['//evil.example/v1/responses', 'POST']]) assert.equal((await send(meter, {}, route, method)).status, 403, route);
+  for (const [route, method] of [['/v1/files', 'POST'], ['/v1/responses/x', 'POST'], ['/v1/responses?x=1', 'POST'], ['/v1/models', 'GET'], ['//evil.example/v1/responses', 'POST']]) assert.equal((await send(meter, {}, { route, method })).status, 403, route);
   assert.equal(target.seen.length, 1);
-  assert.ok(target.seen[0].body.max_output_tokens <= LIMITS.run.output);
+});
+
+test('meter: another program on this machine cannot spend anything', async t => {
+  const target = await upstream(t, SPENT), meter = await metered(t, target);
+  for (const password of ['', 'wrong', 'the-key']) assert.equal((await send(meter, {}, { password })).status, 403);
+  assert.deepEqual([target.seen.length, meter.used().requests], [0, 0]);
+});
+
+test('meter: what the provider says about a key does not reach the agent', async t => {
+  const failing = await upstream(t, null, { status: 401, reply: '{"error":{"message":"Incorrect API key provided: the-***ey"}}' });
+  const refused = await send(await metered(t, failing));
+  assert.equal(refused.status, 401);
+  assert.ok(!refused.text.includes('the-'), refused.text);
+  const echoing = await upstream(t, null, { reply: 'data: {"type":"response.failed","response":{"error":"the-key"}}\n\n' });
+  assert.ok(!(await send(await metered(t, echoing))).text.includes('the-key'));
+});
+
+test('meter: a request with a tool that the provider runs is refused, wherever the tool is declared', async t => {
+  const target = await upstream(t, SPENT), local = [{ type: 'function', name: 'exec_command' }, { type: 'custom', name: 'apply_patch' }, { type: 'tool_search', execution: 'client' }];
+  const attempts = {
+    'at the top': { tools: [...local, { type: 'web_search', external_web_access: true }] },
+    'in the input': { input: [{ type: 'additional_tools', tools: [{ type: 'namespace', name: 'web', tools: [{ type: 'web_search_preview' }] }] }] },
+    'searching at the provider': { tools: [{ type: 'tool_search', execution: 'server' }] },
+    'unknown': { tools: [{ type: 'something_new' }] },
+    'without a type': { tools: [{}] }
+  };
+  for (const [name, body] of Object.entries(attempts)) {
+    const meter = await metered(t, target);
+    assert.equal((await send(meter, body)).status, 429, name);
+    assert.match(meter.stopped(), /^tools/, name);
+  }
+  assert.equal(target.seen.length, 0);
+  assert.equal((await send(await metered(t, target), { tools: local, input: [{ type: 'additional_tools', tools: [{ type: 'namespace', name: 'functions', tools: local }] }] })).status, 200);
+});
+
+test('meter: a request that costs more than it shows is refused', async t => {
+  const target = await upstream(t, SPENT);
+  const attempts = {
+    'another model': { model: 'expensive' },
+    'an earlier response': { previous_response_id: 'r' },
+    'a stored prompt': { prompt: { id: 'p' } },
+    'an unknown field': { something_new: true },
+    'a stored item': { input: [{ type: 'item_reference', id: 'i' }] },
+    'a stored file': { input: [{ role: 'user', content: [{ type: 'input_file', file_id: 'f' }] }] },
+    'a picture from the web': { input: [{ role: 'user', content: [{ type: 'input_image', image_url: 'https://example.com/x.png' }] }] }
+  };
+  for (const [name, body] of Object.entries(attempts)) assert.equal((await send(await metered(t, target), body)).status, 429, name);
+  assert.equal(target.seen.length, 0);
+  await send(await metered(t, target), { service_tier: 'priority', store: true, max_output_tokens: 1e9, input: [{ role: 'user', content: [{ type: 'input_image', image_url: 'data:image/png;base64,AA' }] }] });
+  const { service_tier, store, max_output_tokens } = target.seen[0].body;
+  assert.deepEqual({ service_tier, store, max_output_tokens }, { service_tier: 'default', store: false, max_output_tokens: LIMITS.request.output });
 });
 
 test('meter: every limit stops the next request before it is sent', async t => {
@@ -103,8 +199,7 @@ test('meter: every limit stops the next request before it is sent', async t => {
     output: { usage: { input_tokens: 1, output_tokens: LIMITS.run.output }, allowed: 1 }
   };
   for (const [name, { usage, allowed }] of Object.entries(cases)) {
-    const target = await upstream(t, usage), meter = await startMeter({ upstream: target.url, key: 'k' });
-    t.after(() => meter.close());
+    const target = await upstream(t, usage), meter = await metered(t, target);
     for (let i = 0; i < allowed; i++) assert.equal((await send(meter)).status, 200, name);
     assert.equal((await send(meter)).status, 429, name);
     assert.equal(target.seen.length, allowed, name);
@@ -112,67 +207,84 @@ test('meter: every limit stops the next request before it is sent', async t => {
   }
 });
 
-test('meter: a request that is too large by itself is not sent', async t => {
-  const target = await upstream(t, {}), meter = await startMeter({ upstream: target.url, key: 'k' });
-  t.after(() => meter.close());
-  assert.equal((await send(meter, { input: 'x'.repeat(LIMITS.run.input * 4) })).status, 429);
+test('meter: a request that is too large by itself is not sent, however dense its text is', async t => {
+  const target = await upstream(t, SPENT);
+  assert.equal((await send(await metered(t, target), { input: 'x'.repeat(LIMITS.run.input) })).status, 429);
   assert.equal(target.seen.length, 0);
 });
 
-test('meter: a request with a tool that the provider runs is refused, wherever the tool is declared', async t => {
-  const target = await upstream(t, { input_tokens: 1, output_tokens: 1 }), local = [{ type: 'function', name: 'exec_command' }, { type: 'custom', name: 'apply_patch' }, { type: 'tool_search', execution: 'client' }];
-  const attempts = {
-    'at the top': { tools: [...local, { type: 'web_search', external_web_access: true }] },
-    'in the input': { input: [{ type: 'additional_tools', tools: [{ type: 'namespace', name: 'web', tools: [{ type: 'web_search_preview' }] }] }] },
-    'searching at the provider': { tools: [{ type: 'tool_search', execution: 'server' }] },
-    'unknown': { tools: [{ type: 'something_new' }] },
-    'without a type': { tools: [{}] }
-  };
-  for (const [name, body] of Object.entries(attempts)) {
-    const meter = await startMeter({ upstream: target.url, key: 'k' });
-    t.after(() => meter.close());
-    assert.equal((await send(meter, { input: 'x', ...body })).status, 429, name);
-    assert.match(meter.stopped(), /tool/, name);
+test('meter: a known beginning is counted as reported, and only the rest at its highest price', async t => {
+  const target = await upstream(t, { input_tokens: 9_000, output_tokens: 10 }), meter = await metered(t, target);
+  const start = 'x'.repeat(90_000);
+  assert.equal((await send(meter, { input: start })).status, 200);
+  assert.equal(meter.used().input, 9_000);
+  // By its size alone, this request would not fit any more.
+  assert.equal((await send(meter, { input: start + 'y'.repeat(1_000) })).status, 200);
+});
+
+test('meter: without a final report, the reservation stays', async t => {
+  const partial = `data: ${JSON.stringify({ type: 'response.in_progress', response: { usage: { input_tokens: 1, output_tokens: 1 } } })}\n\n`;
+  const uncertain = [upstream(t, null), upstream(t, null, { reply: partial }), upstream(t, null, { status: 500 }), upstream(t, { input_tokens: 'many', output_tokens: -1 })];
+  for (const target of await Promise.all(uncertain)) {
+    const meter = await metered(t, target);
+    await send(meter, { input: 'x'.repeat(3000) });
+    assert.ok(meter.used().input >= 3000);
+    assert.equal(meter.used().output, LIMITS.request.output);
+    assert.equal(meter.requests()[0].reported, false);
   }
-  assert.equal(target.seen.length, 0);
-  const meter = await startMeter({ upstream: target.url, key: 'k' });
-  t.after(() => meter.close());
-  assert.equal((await send(meter, { tools: local, input: [{ type: 'additional_tools', tools: [{ type: 'namespace', name: 'functions', tools: local }] }] })).status, 200);
 });
 
-test('meter: missing usage is counted as an estimate, not as nothing', async t => {
-  const target = await upstream(t, null), meter = await startMeter({ upstream: target.url, key: 'k' });
-  t.after(() => meter.close());
-  await send(meter, { input: 'x'.repeat(3000) });
-  assert.ok(meter.used().input >= 1000);
-  assert.ok(meter.used().output > 0);
+test('meter: closing ends a request that is under way, counts it in full, and lets no other through', async t => {
+  const target = await upstream(t, SPENT, { delay: 5_000 }), total = { requests: 0, input: 0, output: 0 }, meter = await metered(t, target, { total });
+  const replies = [send(meter, { input: 'x'.repeat(500) }), send(meter), send(meter)].map(p => p.catch(() => ({ status: 'gone' })));
+  while (!target.seen.length) await new Promise(resolve => setTimeout(resolve, 5));
+  const started = Date.now();
+  await meter.close();
+  assert.ok(Date.now() - started < 2_000);
+  const after = { ...total };
+  assert.ok(after.input >= 500 && after.output === LIMITS.request.output);
+  await Promise.all(replies);
+  assert.deepEqual([target.seen.length, total], [1, after]);
 });
 
 test('meter: parallel requests cannot slip past a limit together', async t => {
-  const target = await upstream(t, { input_tokens: 1, output_tokens: 1 }), meter = await startMeter({ upstream: target.url, key: 'k' });
-  t.after(() => meter.close());
+  const target = await upstream(t, { input_tokens: 1, output_tokens: 1 }), meter = await metered(t, target);
   const replies = await Promise.all(Array.from({ length: LIMITS.run.requests + 10 }, () => send(meter)));
   assert.equal(replies.filter(r => r.status === 200).length, LIMITS.run.requests);
 });
 
-test('meter: the total for the whole pilot is shared by all runs', async t => {
-  const target = await upstream(t, { input_tokens: 100, output_tokens: 1 }), total = { requests: LIMITS.total.requests - 1, input: 0, output: 0 };
-  const meter = await startMeter({ upstream: target.url, key: 'k', total });
-  t.after(() => meter.close());
-  assert.equal((await send(meter)).status, 200);
-  assert.equal((await send(meter)).status, 429);
-  assert.equal(total.input, 100);
+test('meter: it knows how each response ended', async t => {
+  for (const ending of ['completed', 'incomplete', 'failed']) {
+    const meter = await metered(t, await upstream(t, SPENT, { type: 'response.' + ending }));
+    await send(meter);
+    assert.deepEqual(meter.requests(), [{ status: 200, finished: ending, reported: true, input: 10, output: 5 }]);
+  }
 });
 
-test('a live pilot needs an explicit word, a key of its own and enforced isolation', () => {
-  const good = { live: true, confirm: 'spend-up-to-600000-tokens', key: 'k', platform: 'darwin' };
+test('every version gets the same allowance, and none always goes first', () => {
+  for (const repetitions of [1, 6]) {
+    const runs = plan(repetitions), first = {};
+    assert.equal(runs.length, SCENARIOS.length * ARMS.length * repetitions);
+    assert.equal(new Set(runs.map(r => [r.scenario.id, r.arm, r.repetition].join())).size, runs.length);
+    for (let i = 0; i < runs.length; i += ARMS.length) first[runs[i].arm] = (first[runs[i].arm] ?? 0) + 1;
+    assert.equal(new Set(ARMS.map(arm => first[arm])).size, 1, JSON.stringify(first));
+  }
+  for (const repetitions of [0, 7, 1.5, NaN]) assert.throws(() => plan(repetitions), /repetitions/);
+});
+
+test('a live pilot needs the exact amount, a model, a key of its own, enforced isolation and no earlier result', () => {
+  const good = { confirm: 'spend-up-to-1440000-input-and-72000-output-tokens', key: 'k', platform: 'darwin', model: 'm', repetitions: 1, earlier: [] };
   assert.doesNotThrow(() => checkLive(good));
-  for (const change of [{ confirm: undefined }, { confirm: 'yes' }, { key: undefined }, { key: '' }, { platform: 'linux' }]) assert.throws(() => checkLive({ ...good, ...change }), /pilot/i, JSON.stringify(change));
-  assert.equal(LIMITS.total.input, 600_000);
+  for (const change of [{ confirm: undefined }, { confirm: 'yes' }, { key: undefined }, { key: '' }, { platform: 'linux' }, { model: undefined }, { earlier: ['live-x.json'] }, { repetitions: 2 }]) assert.throws(() => checkLive({ ...good, ...change }), /pilot/i, JSON.stringify(change));
+  assert.notEqual(ceiling(2).confirmation, ceiling(1).confirmation, 'an approval for one repetition must not start two');
 });
 
-test('the pilot does not pick up a key that is already in the environment', async () => {
+test('the pilot does not pick up a key that is already in the environment, and passes none on', async () => {
   const source = await fs.readFile(path.join(ROOT, 'scripts/pilot/run.js'), 'utf8');
   assert.ok(!/OPENAI_API_KEY|ANTHROPIC_API_KEY/.test(source));
-  assert.deepEqual([...source.matchAll(/process\.env\.(\w+)/g)].map(m => m[1]), ['SKILLBRIDGE_PILOT_KEY']);
+  assert.deepEqual([...source.matchAll(/process\.env\.(\w+)/g)].map(m => m[1]), ['SKILLBRIDGE_PILOT_KEY', 'SKILLBRIDGE_PILOT_KEY']);
+  assert.ok(source.includes('delete process.env.SKILLBRIDGE_PILOT_KEY'));
+  const refused = (args, env = {}) => { try { execFileSync(process.execPath, ['scripts/pilot/run.js', '--live', ...args], { cwd: ROOT, env: { PATH: process.env.PATH, ...env }, encoding: 'utf8', stdio: 'pipe' }); return null; } catch (error) { return error.stderr; } };
+  assert.match(refused([]), /costs money/);
+  assert.match(refused(['--model', 'm', '--confirm', ceiling(1).confirmation], { OPENAI_API_KEY: 'not-a-real-key' }), /SKILLBRIDGE_PILOT_KEY/);
 });
