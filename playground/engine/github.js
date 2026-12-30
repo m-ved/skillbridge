@@ -43,16 +43,18 @@ async function isObject(data, name) {
  */
 export async function openRepository(source, { fetch = globalThis.fetch, limits = LIMITS, onProgress = () => {} } = {}) {
   const { owner, repo, ref, path: root } = source, name = `${owner}/${repo}`;
+  // Ends everything that is under way as soon as one part has failed for good.
+  const ending = new AbortController();
 
   async function request(url, { headers, most, tooLarge }) {
     for (let attempt = 0; ; attempt++) {
       let response, body;
       try {
-        response = await fetch(url, { headers, credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(limits.requestMs) });
+        response = await fetch(url, { headers, credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.any([ending.signal, AbortSignal.timeout(limits.requestMs)]) });
         body = await readBody(response, most, tooLarge);
       } catch (error) {
         if (error instanceof Problem) throw error;
-        if (attempt < 1) continue;
+        if (attempt < 1 && !ending.signal.aborted) continue;
         throw error.name === 'TimeoutError' ? new Problem('slow', `GitHub did not answer within ${limits.requestMs / 1000} seconds.`) : new Problem('network', 'GitHub could not be reached.');
       }
       if (response.status === 429 || (response.status === 403 && (response.headers.get('x-ratelimit-remaining') === '0' || response.headers.has('retry-after')))) {
@@ -90,13 +92,14 @@ export async function openRepository(source, { fetch = globalThis.fetch, limits 
     entries.set(path, { path, type: mode === '120000' ? 'symlink' : mode.startsWith('100') ? 'file' : 'other', bytes: Number.isSafeInteger(size) && size >= 0 ? size : 0, executable: mode === '100755' });
     objects.set(path, sha);
   }
-  if (root && ![...entries.keys()].some(file => file.startsWith(root + '/'))) throw new Problem('no-folder', `No folder "${root}" in ${name}`, { name, folder: root });
+  if (root && ![...entries.keys()].some(file => file.startsWith(root + '/'))) throw new Problem('no-folder', `No folder "${root}" in ${name}`, { name, ref, folder: root });
 
   const cache = new Map();
   let files = 0, bytes = 0, done = 0, doneBytes = 0, planned = 0, plannedBytes = 0;
   async function load(path) {
     const entry = entries.get(path), { bytes: size } = entry;
-    if (++files > limits.files || (bytes += size) > limits.bytes) throw new Problem('too-large', `More than ${limits.files} files or ${megabytes(limits.bytes)} would be needed.`, { name, folders: [] });
+    if (tree.failure) throw tree.failure;
+    if (++files > limits.files || (bytes += size) > limits.bytes) throw new Problem('too-large', `More than ${limits.files} files or ${megabytes(limits.bytes)} would be needed.`, { name, ref, folders: [] });
     const wrong = () => new Problem('changed', `GitHub sent something else than the listed content of ${path}.`, { path });
     const { status, body } = await request(`${RAW}/${owner}/${repo}/${commit}/${encode(path)}`, { most: size, tooLarge: wrong });
     if (status !== 200) throw failed(status, `for ${path}`);
@@ -111,7 +114,7 @@ export async function openRepository(source, { fetch = globalThis.fetch, limits 
     root, hostPath: '', entries: sortEntries(entries), skipped: [], failure: null,
     read(path) {
       // The compiler can do without a license or a manifest. The page must know that one could not be read.
-      if (!cache.has(path)) cache.set(path, load(path).catch(error => { tree.failure ??= error; throw error; }));
+      if (!cache.has(path)) cache.set(path, load(path).catch(error => { tree.failure ??= error; ending.abort(); throw tree.failure; }));
       return cache.get(path);
     },
     async close() {}
@@ -126,11 +129,11 @@ export async function openRepository(source, { fetch = globalThis.fetch, limits 
     const parents = new Set(folders.flatMap(dir => [dir, dir.split('/').slice(0, -1).join('/')]).filter(dir => dir && dir !== root));
     const fits = [...parents].map(folder => ({ folder, skills: folders.filter(d => d === folder || d.startsWith(folder + '/')).length, files: wanted.filter(e => e.path.startsWith(folder + '/')) }))
       .filter(c => c.files.length <= limits.files && size(c.files) <= limits.bytes).sort((a, b) => b.skills - a.skills || (a.folder < b.folder ? -1 : 1));
-    throw new Problem('too-large', `The skills have ${wanted.length.toLocaleString('en')} files with ${megabytes(size(wanted))}. The limit is ${limits.files.toLocaleString('en')} files or ${megabytes(limits.bytes)}.`, { name, commit, folders: fits.slice(0, 6).map(({ folder, skills }) => ({ folder, skills })) });
+    throw new Problem('too-large', `The skills in this repository total ${wanted.length.toLocaleString('en')} files (${megabytes(size(wanted))}). The limit in the browser is ${limits.files.toLocaleString('en')} files or ${megabytes(limits.bytes)}.`, { name, ref, total: fits.length, folders: fits.slice(0, 60).map(({ folder, skills }) => ({ folder, skills })) });
   }
   planned = wanted.length;
   plannedBytes = size(wanted);
   let next = 0;
-  await Promise.all(Array.from({ length: Math.min(limits.parallel, wanted.length) }, async () => { while (next < wanted.length) await tree.read(wanted[next++].path); }));
+  await Promise.all(Array.from({ length: Math.min(limits.parallel, wanted.length) }, async () => { while (next < wanted.length && !tree.failure) await tree.read(wanted[next++].path); }));
   return tree;
 }

@@ -40,8 +40,12 @@ test('the compiler in the page differs from src/ in the places of imports only',
 test('the build stops at anything that would make it another compiler', () => {
   assert.throws(() => redirect("import net from 'node:net';", 'x.js'), /no browser version/);
   assert.equal(redirect("import path from 'node:path';\nconst a = 'node:path';", 'a/b.js'), "import path from '../browser/path.js';\nconst a = 'node:path';");
-  assert.doesNotThrow(() => assertSameCode("import p from 'yaml';\nx;", "import p from './y.js';\nx;", 'x'));
-  for (const [a, b] of [['x;', 'y;'], ["import p from 'yaml';", "import q from './y.js';"], ['x;', 'x;\ny;'], ["import p from 'yaml';", "import p from 'yaml';"]]) assert.throws(() => assertSameCode(a, b, 'x'), Error, a);
+  // A text that only looks like an import stays as it is.
+  const text = "import p from 'yaml';\nconst example = `\nimport path from 'node:path';\n`;";
+  assert.equal(redirect(text, 'x.js'), "import p from './yaml/index.js';\nconst example = `\nimport path from 'node:path';\n`;");
+  const right = "import p from './yaml/index.js';\nx;";
+  assert.doesNotThrow(() => assertSameCode("import p from 'yaml';\nx;", right, 'x.js'));
+  for (const [a, b] of [['x;', 'y;'], ['x;', 'x;\ny;'], ["import p from 'yaml';\nx;", right.replace('p', 'q')], ["import p from 'yaml';\nx;", right.replace('yaml/index', 'browser/buffer')], ["import p from 'yaml';\nx;", "import p from 'yaml';\nx;"], [text, redirect(text, 'x.js').replace('node:path', './p.js')], ["x;\nimport p from 'yaml';", "x;\nimport p from 'yaml';"], ["import('fs');", "import('fs');"]]) assert.throws(() => assertSameCode(a, b, 'x.js'), Error, b);
 });
 
 test('the browser versions of Node.js modules give the same results', async () => {
@@ -106,6 +110,15 @@ test('a repository is read in two API requests, and only the skills are download
   assert.equal(calls.filter(u => u.endsWith('/LICENSE')).length, 1, 'nothing is downloaded twice');
 });
 
+test('after one failure, nothing more is downloaded', async () => {
+  const many = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`s/n${String(i).padStart(2, '0')}/SKILL.md`, skillText('x', '', `n${i}`)]));
+  let calls;
+  await assert.rejects(opened(many, { limits: { parallel: 2 }, change: async request => { ({ calls } = request); if (request.url.includes('/n00/')) return new Response('', { status: 404 }); if (!request.api) await new Promise(resolve => setTimeout(resolve, 5)); } }), problem('network', /404/));
+  const asked = calls.length;
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.deepEqual([calls.length, asked <= 4], [asked, true]);
+});
+
 test('names of files cannot change where a request goes', async () => {
   const odd = { 'a/SKILL.md': skillText('x', '', 'a'), 'a/q?x=1#y': '1', 'a/%2e%2e%2f': '2', 'a/ü b': '3', 'a/\\evil': '4' }, { calls } = await opened(odd);
   for (const url of calls.slice(2)) { const { host, pathname, search, hash: fragment } = new URL(url); assert.deepEqual([host, search, fragment], ['raw.githubusercontent.com', '', '']); assert.ok(Object.hasOwn(odd, decodeURIComponent(pathname).split('/').slice(4).join('/')), url); }
@@ -166,7 +179,7 @@ test('too many or too large files stop before the download, and smaller folders 
   const many = Object.fromEntries(['x', 'y'].flatMap(group => ['1', '2'].flatMap(n => [[`${group}/s${n}/SKILL.md`, skillText('x', '', `${group}${n}`)], [`${group}/s${n}/more.md`, 'm']])));
   for (const limits of [{ files: 5 }, { bytes: 150 }]) {
     let server;
-    await assert.rejects(opened(many, { limits, change: ({ calls }) => { server = calls; } }), error => { problem('too-large', /limit is/)(error); assert.deepEqual(error.data.folders.slice(0, 2), [{ folder: 'x', skills: 2 }, { folder: 'y', skills: 2 }]); return true; });
+    await assert.rejects(opened(many, { limits, change: ({ calls }) => { server = calls; } }), error => { problem('too-large', /limit in the browser/)(error); assert.deepEqual(error.data.folders.slice(0, 2), [{ folder: 'x', skills: 2 }, { folder: 'y', skills: 2 }]); assert.equal(error.data.total, 6); return true; });
     assert.equal(server.length, 2, 'no file was downloaded');
   }
   // A file that is read later counts as well.
@@ -210,6 +223,8 @@ test('no name from a repository can leave the folder of the ZIP', async () => {
   for (const name of ['../x', 'A', '', 'con', 'a/b', null]) assert.throws(() => exportFiles(one({ name })), problem('unsafe'), JSON.stringify(name));
   for (const target of ['..', 'nope', undefined, '__proto__']) assert.throws(() => exportFiles(one({ target })), problem('unsafe'), String(target));
   assert.throws(() => exportFiles([...one(), ...one({}, { path: 'skill.MD' })]), problem('unsafe', /twice/));
+  assert.throws(() => exportFiles(one({}, { path: 'note\u202eabc.txt' })), problem('unsafe', /direction/));
+  assert.throws(() => exportFiles([]), problem('output', /nothing/), 'an empty file is no download');
   const { LIMITS } = await page('engine/limits.js');
   for (const limits of [{ outputFiles: 0 }, { outputBytes: 0 }]) assert.throws(() => exportFiles(one(), null, { ...LIMITS, ...limits }), problem('output'));
 });
@@ -227,7 +242,7 @@ test('the page cannot turn text into code, and talks to GitHub only', async () =
   const html = await fs.readFile(path.join(dist, 'index.html'), 'utf8'), policy = Object.fromEntries(html.match(/Content-Security-Policy" content="([^"]+)"/)[1].split('; ').map(p => [p.split(' ')[0], p.split(' ').slice(1).join(' ')]));
   assert.deepEqual(policy, { 'default-src': "'none'", 'script-src': "'self'", 'style-src': "'self'", 'img-src': 'data:', 'connect-src': 'https://api.github.com https://raw.githubusercontent.com', 'worker-src': "'self' blob:", 'base-uri': "'none'", 'form-action': "'none'", 'require-trusted-types-for': "'script'", 'trusted-types': 'skillbridge-worker' });
   assert.doesNotMatch(html, /<script(?![^>]* src=)|<[^>]+ on\w+=|<[^>]+ style=/i);
-  assert.ok([...html.matchAll(/(?:src|href)="([^"]+)"/g)].every(([, to]) => /^(?:#|data:|https:\/\/github\.com\/|[\w.]+$)/.test(to)));
+  assert.ok([...html.matchAll(/(?:src|href)="([^"]+)"/g)].every(([, to]) => /^(?:#|data:|https:\/\/github\.com\/|\.\/$|[\w.]+$)/.test(to)));
 });
 
 test('the local preview shows its own folder, to this computer only', async t => {

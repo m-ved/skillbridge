@@ -16,6 +16,9 @@ async function deflate(data) {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
+// These turn text around, so that a name can look like another one.
+const TURNING = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+
 /**
  * The files of an export, with the folders that the command line writes. Every
  * part is checked again, although the compiler has done so: this is where a
@@ -39,9 +42,11 @@ export function exportFiles(outputs, report, limits = LIMITS) {
     for (const { path, data, executable } of content) {
       if (typeof path !== 'string' || !path) refuse('the path', path, 'it is not a name');
       if (unsafePath(path)) refuse('the path', path, unsafePath(path));
+      if (TURNING.test(path)) refuse('the path', path, 'it contains a sign that changes the direction of text');
       add(`${target}/${name}/${path}`, data, executable);
     }
   }
+  if (!files.length) throw new Problem('output', 'There is nothing to download.');
   if (report) add('conversion-report.json', new TextEncoder().encode(JSON.stringify(report, null, 2) + '\n'), false);
   return files;
 }

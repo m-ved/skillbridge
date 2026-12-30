@@ -14,30 +14,30 @@
 <script type="module" src="app.js"></script>
 </head>
 <body>
-<a class="skip" href="#results">Skip to the result</a>
+<a class="skip" href="#main">Skip to the content</a>
 <header class="top shell">
-  <a class="brand" href="https://github.com/m-ved/skillbridge">
+  <a class="brand" href="./">
     <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M6 21c4-9 16-9 20 0M6 21h20M12 16v5M20 16v5"/></svg>
     <span>SkillBridge</span><span class="tag">Playground</span>
   </a>
   <nav aria-label="Page">
     <a href="#how">How it works</a>
     <a href="https://github.com/m-ved/skillbridge">GitHub</a>
-    <div id="theme" class="segmented icons" role="group" aria-label="Colours"></div>
+    <div id="theme" class="segmented icons" role="group" aria-label="Color theme"></div>
   </nav>
 </header>
 
-<main>
+<main id="main" tabindex="-1">
   <section class="hero shell">
     <div>
       <h1>Move a skill to another coding agent. <span>Keep its rules.</span></h1>
-      <p>A skill written for Claude Code can silently lose its safety settings somewhere else. Paste a repository and see exactly what would change.</p>
+      <p>A skill written for Claude Code can silently lose its safety settings in another agent. Paste a public GitHub repository to see what changes.</p>
     </div>
     <figure aria-label="An example of a rule that gets lost">
       <div class="scene from"><b>Claude Code</b><code>disable-model-invocation: true</code><span>Runs only when you ask</span></div>
       <div class="ways">
-        <div class="scene lost"><b>Copied to Codex</b><code>disable-model-invocation: true</code><span>Codex ignores this line</span></div>
-        <div class="scene kept"><b>Converted for Codex</b><code>allow_implicit_invocation: false</code><span>Hidden until you ask</span></div>
+        <div class="scene lost"><b>Copied to Codex</b><code>disable-model-invocation: true</code><span>Ignored. Codex may run it on its own</span></div>
+        <div class="scene kept"><b>Converted for Codex</b><code>allow_implicit_invocation: false</code><span>Kept. Hidden until you ask</span></div>
       </div>
     </figure>
   </section>
@@ -46,7 +46,7 @@
     <form id="form" class="card form" novalidate>
       <label class="label" for="source">Public GitHub repository</label>
       <div class="entry">
-        <input id="source" name="source" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="owner/repo, or a GitHub link to a folder" aria-describedby="source-hint source-error">
+        <input id="source" name="source" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste a GitHub link or owner/repo" aria-describedby="source-hint source-error">
         <button id="go" class="primary" type="submit"></button>
       </div>
       <p id="source-error" class="field-error" aria-live="polite"></p>
@@ -54,6 +54,7 @@
       <fieldset>
         <legend class="label">Convert for</legend>
         <div id="targets" class="chips"></div>
+        <p class="hint">Universal is for agents that are not listed. It uses only what every agent understands.</p>
         <p id="targets-error" class="field-error" aria-live="polite"></p>
       </fieldset>
     </form>

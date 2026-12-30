@@ -22,22 +22,36 @@ const BROWSER = Object.freeze({
 const REPLACED = new Set(['sources/index.js']), UNUSED = new Set(['cli.js']);
 const IMPORT = /^((?:import|export) [^'"]*? from |import )'([^']+)';$/;
 
+/** Where an import has to point instead, seen from a file of the compiler. */
+function replacement(name, file) {
+  if (!Object.hasOwn(BROWSER, name)) throw new Error(`${file} imports ${name}, for which there is no browser version`);
+  return ('../'.repeat(file.split('/').length - 1) || './') + BROWSER[name];
+}
+/**
+ * The number of lines at the start of a file that hold nothing but comments and
+ * imports. Only there is a line surely an import, and not part of a longer text.
+ */
+function head(lines) {
+  let i = 0;
+  while (i < lines.length && (!lines[i].trim() || lines[i].startsWith('//') || (IMPORT.test(lines[i]) && lines[i].startsWith('import ')))) i++;
+  return i;
+}
+
 /** One compiler file with its imports redirected, line by line. */
 export function redirect(text, file) {
-  const up = '../'.repeat(file.split('/').length - 1) || './';
-  return text.split('\n').map(line => {
-    const match = line.match(IMPORT);
-    if (!match || match[2].startsWith('.')) return line;
-    if (!Object.hasOwn(BROWSER, match[2])) throw new Error(`${file} imports ${match[2]}, for which there is no browser version`);
-    return `${match[1]}'${up}${BROWSER[match[2]]}';`;
+  const lines = text.split('\n'), end = head(lines);
+  return lines.map((line, i) => {
+    const match = i < end && line.match(IMPORT);
+    return match && !match[2].startsWith('.') ? `${match[1]}'${replacement(match[2], file)}';` : line;
   }).join('\n');
 }
 
-/** Stop unless two versions of a file are the same in everything but the places of imports. */
+/** Stop unless every difference is an import at the start that points exactly where it should. */
 export function assertSameCode(before, after, file) {
-  const a = before.split('\n'), b = after.split('\n'), code = line => line.replace(IMPORT, "$1'';");
-  if (a.length !== b.length || a.some((line, i) => line !== b[i] && !(IMPORT.test(line) && IMPORT.test(b[i]) && code(line) === code(b[i])))) throw new Error(`The build would change more than imports in ${file}`);
-  if (/(?:from|import\()\s*['"](?:node:|yaml['"])/.test(after)) throw new Error(`${file} still needs Node.js`);
+  const a = before.split('\n'), b = after.split('\n'), end = head(a);
+  const allowed = (line, i) => { const match = i < end && line.match(IMPORT); return match && !match[2].startsWith('.') ? `${match[1]}'${replacement(match[2], file)}';` : line; };
+  if (a.length !== b.length || a.some((line, i) => b[i] !== allowed(line, i))) throw new Error(`The build would change more than imports in ${file}`);
+  if (b.slice(end).some(line => IMPORT.test(line) && !line.match(IMPORT)[2].startsWith('.')) || b.some(line => !/^\s*(?:\/\*|\*|\/\/)/.test(line) && /\bimport\(|\brequire\(/.test(line))) throw new Error(`${file} imports something outside its first lines`);
 }
 
 const list = async dir => (await fs.readdir(dir, { recursive: true, withFileTypes: true })).filter(e => e.isFile()).map(e => path.relative(dir, path.join(e.parentPath ?? e.path, e.name)).replaceAll('\\', '/')).sort();

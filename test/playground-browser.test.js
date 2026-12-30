@@ -64,9 +64,10 @@ async function inBrowser(page, source, targets) {
   })()`);
   return { report, files: unzip(Buffer.from(archive, 'base64')) };
 }
-async function assertSame(t, page, source, options, targets) {
+async function assertSame(t, page, source, options, targets, skills) {
   const [web, cli] = await Promise.all([inBrowser(page, source, targets), convert(source, { ...options, targets })]);
   assert.equal(web.report, JSON.stringify(cli.report), 'the report');
+  if (skills) assert.deepEqual([cli.report.summary.skills, cli.report.summary.failed], skills, `${source} has to test what it is meant to test`);
   const dir = await writeExport(cli, path.join(await workspace(t), 'out')), names = (await fs.readdir(dir, { recursive: true, withFileTypes: true })).filter(e => e.isFile()).map(e => path.relative(dir, path.join(e.parentPath ?? e.path, e.name)).replaceAll('\\', '/'));
   assert.deepEqual([...web.files.keys()].sort(), names.sort());
   for (const [name, { content, mode }] of web.files) {
@@ -90,14 +91,16 @@ test('browser and command line give the same report and the same files, byte for
 test('they also agree on what is difficult: refs, folders, licenses, odd texts, links and broken skills', { skip }, async t => {
   const { dir, options } = await repository(t, {
     LICENSE: 'All rights reserved', '.claude-plugin/plugin.json': '{"name":"kit"}',
-    'skills/a/SKILL.md': skillText('Use AskUserQuestion. Then run /b and !`date` with $ARGUMENTS.\r\n\ufeffünï 🚀 \u202e hidden', 'disable-model-invocation: true\nallowed-tools: Bash', 'a'), 'skills/a/run.sh': '#!/bin/sh\necho', 'skills/a/raw.bin': Buffer.from([0, 255, 10, 13, 0]), 'skills/a/ü b/#?%20.md': 'odd', 'skills/a/.env': 'TOKEN=x',
-    'skills/b/SKILL.md': skillText('fine', 'version: 1.0', 'b'), 'skills/broken/SKILL.md': 'no frontmatter', 'skills/linked/SKILL.md': skillText('x', '', 'linked'), 'skills/yaml/SKILL.md': '---\nname: [\n---\n', 'other/SKILL.md': skillText('x', '', 'other')
+    'skills/a/SKILL.md': skillText('Use AskUserQuestion. Then run /b and !`date` with $ARGUMENTS.\r\n\ufeffünï 🚀 \u202e hidden', 'disable-model-invocation: true\nallowed-tools: Bash', 'a'), 'skills/a/run.sh': '#!/bin/sh\necho', 'skills/a/raw.bin': Buffer.from([0, 255, 10, 13, 0]), 'skills/a/ü b/#%20.md': 'odd', 'skills/a/.env': 'TOKEN=x',
+    'skills/b/SKILL.md': skillText('fine', 'version: 1.0', 'b'), 'skills/broken/SKILL.md': 'no frontmatter', 'skills/linked/SKILL.md': skillText('x', '', 'linked'), 'skills/yaml/SKILL.md': '---\nname: [\n---\n', 'other/SKILL.md': skillText('x', '', 'other'),
+    ...(process.platform !== 'win32' && { 'skills/named/SKILL.md': skillText('x', '', 'named'), 'skills/named/what?.md': 'x' })
   }, async dir => { if (process.platform !== 'win32') await fs.symlink('../../LICENSE', path.join(dir, 'skills/linked/link')); });
   git(dir, 'tag', 'v1.2');
   git(dir, 'branch', 'feature/x');
   git(dir, 'config', 'uploadpack.allowReachableSHA1InWant', 'true');
   const page = await visit(null, fakeGitHub({ 'o/r': dir })), commit = git(dir, 'rev-parse', 'HEAD');
-  for (const source of ['o/r', 'o/r/skills', 'o/r/skills/a@v1.2', 'o/r@feature/x', `o/r/skills@${commit}`, 'https://github.com/o/r/tree/main/skills']) await assertSame(t, page, source, options, ['codex', 'cursor', 'opencode', 'universal']);
+  const refused = process.platform === 'win32' ? 2 : 4, good = process.platform === 'win32' ? 3 : 2;
+  for (const [source, skills] of [['o/r', [good + 1, refused]], ['o/r/skills', [good, refused]], ['o/r/skills/a@v1.2', [1, 0]], ['o/r@feature/x', [good + 1, refused]], [`o/r/skills@${commit}`, [good, refused]], ['https://github.com/o/r/tree/main/skills', [good, refused]]]) await assertSame(t, page, source, options, ['codex', 'cursor', 'opencode', 'universal'], skills);
   clean(page);
 });
 
@@ -107,6 +110,7 @@ test('the first visit shows an example without any network, and tells the main s
   const github = fakeGitHub({}), page = await visit(null, github);
   assert.match(await text(page, '#results h2'), /example/i);
   assert.match(await text(page, '#detail .notes'), /Only when I ask" is kept.*agents\/openai\.yaml/);
+  assert.deepEqual(await page.run(`[document.getElementById('source').value, document.querySelector('#examples [aria-pressed=true]').innerText]`), ['', 'Release kit'], 'the field is free, and it is clear what is shown');
   assert.match(await text(page, '#detail'), /allow_implicit_invocation: false/);
   assert.deepEqual(github.requests, []);
   assert.equal(await page.run('location.hash'), '');
@@ -121,8 +125,13 @@ test('checking a repository: overview, details, other agents, both layouts, and 
   assert.equal(await page.run(`document.querySelector('#results a').getAttribute('href')`), `https://github.com/o/r/tree/${git(dir, 'rev-parse', 'HEAD')}`);
   assert.equal(await page.run(`document.querySelectorAll('thead th').length`), 4);
 
+  // What needs a review comes first, although it is the last by name.
+  assert.deepEqual(await page.run(`[...document.querySelectorAll('tbody tr:first-child th, #detail h2')].map(e => e.innerText)`), ['alpha', 'alpha']);
+  assert.match(await page.run(`document.querySelector('#detail .attention a').href`), new RegExp(`^https://github\\.com/o/r/blob/${git(dir, 'rev-parse', 'HEAD')}/skills/alpha/SKILL\\.md\\?plain=1#L\\d+$`));
+
   await page.run(`const s = document.querySelector('input[type=search]'); s.value = 'eta'; s.dispatchEvent(new Event('input'))`);
   assert.equal(await rows(), 3, 'beta, zeta and eta');
+  assert.match(await text(page, '.tools'), /3 of 7 skills/);
   await page.run(`const f = document.querySelector('input[type=search]'); f.value = ''; f.dispatchEvent(new Event('input')); document.querySelector('.tools input[type=checkbox]').click()`);
   assert.equal(await rows(), 1, 'only what needs a review');
 
@@ -130,13 +139,21 @@ test('checking a repository: overview, details, other agents, both layouts, and 
   const before = await page.run(`performance.getEntriesByType('resource').length`);
   await page.run(`document.querySelector('input[value=pi]').click()`);
   await page.until(`document.querySelectorAll('thead th').length === 5`);
+  assert.deepEqual([await rows(), await page.run(`document.querySelector('.tools input[type=checkbox]').checked`)], [1, true], 'the filter stays, and shows that it is on');
   assert.equal(await page.run(`performance.getEntriesByType('resource').length`), before);
   assert.match(await page.run('location.hash'), /^#source=o%2Fr%2Fskills%40main&targets=.*pi/);
 
+  const focused = `document.activeElement.innerText`;
   await press(page, 'Side by side');
-  await page.until(`document.querySelector('.diff.split')`);
+  await page.until(`document.querySelector('.diff.split') && ${focused} === 'Side by side'`);
+  assert.ok(await page.run(`document.querySelectorAll('.diff.split .sr-only').length > 0`), 'a screen reader hears what was added');
   await press(page, 'Whole file');
-  await page.until(`[...document.querySelectorAll('.segmented button')].find(b => b.innerText === 'Whole file').getAttribute('aria-pressed') === 'true' && document.querySelector('.diff.split')`);
+  await page.until(`${focused} === 'Whole file'`);
+  // From the table to the skill and back, without a mouse.
+  await page.run(`document.querySelector('.tools input[type=checkbox]').click(); document.querySelectorAll('.pill')[5].click()`);
+  assert.equal(await page.run(`document.activeElement === document.querySelector('#detail h2')`), true);
+  await press(page, 'Back to all skills');
+  assert.equal(await page.run(`document.activeElement.getAttribute('aria-pressed') + ' ' + document.activeElement.className`), 'true pill ok');
   await page.run(`navigator.clipboard.writeText = async text => { window.copied = text; }`);
   await press(page, 'Copy command');
   assert.equal(await page.until('window.copied'), `npx github:m-ved/skillbridge convert o/r/skills@${git(dir, 'rev-parse', 'HEAD')} --targets cursor,codex,opencode,pi`);
@@ -159,26 +176,29 @@ test('nothing from a hostile repository becomes part of the page', { skip }, asy
   assert.doesNotMatch(await page.run(`document.getElementById('results').textContent`), /[\u202a-\u202e\u200b\x1b]/, 'and signs that hide something are visible');
   assert.match(await page.run(`document.getElementById('results').textContent`), /\\u\{202e\}/);
 
-  // A folder can be named like a command. The page quotes it for a shell.
-  await enter(page, "o/r/skills/$(touch hacked)';x");
-  await page.run(`navigator.clipboard.writeText = async text => { window.copied = text; }`);
-  await press(page, 'Copy command');
-  const line = (await page.until('window.copied')).replace(/^npx \S+ convert /, 'printf %s ').replace(/ --targets.*$/, '');
-  assert.equal(execFileSync('/bin/sh', ['-c', line], { cwd: dir, encoding: 'utf8' }), `o/r/skills/$(touch hacked)';x@${git(dir, 'rev-parse', 'HEAD')}`);
-  await assert.rejects(fs.access(path.join(dir, 'hacked')));
+  // A folder can be named like a command, and every shell reads quotes in another way.
+  for (const folder of ["$(touch hacked)';x"]) {
+    await enter(page, `o/r/skills/${folder}`);
+    await page.until(`document.querySelector('#detail .file, #detail .untouched')`);
+    assert.doesNotMatch(await text(page, '#results'), /Copy command/, 'so there is no command for it');
+  }
   clean(page);
 });
 
 test('the rules for the network hold in the page and in the worker', { skip }, async () => {
-  const page = await visit(null), attempt = `fetch('https://example.com/x').then(() => 'sent', () => 'refused')`;
-  assert.equal(await page.run(attempt), 'refused');
-  const inWorker = await page.run(`new Promise(resolve => { const url = URL.createObjectURL(new Blob(['fetch("https://example.com/x").then(() => postMessage("sent"), () => postMessage("refused"))'])); const w = new Worker(trustedTypes.defaultPolicy ?? url); w.onmessage = e => resolve(e.data); }).catch(e => String(e))`);
-  assert.match(inWorker, /TrustedScriptURL|refused/);
-  // The same way in which the page starts its own worker.
-  const code = await fs.readFile(path.join(ROOT, 'playground/engine/client.js'), 'utf8');
-  assert.match(code, /new Blob\(\[code\]/);
+  const page = await visit(null), attempt = where => `fetch(${JSON.stringify(where)}).then(() => 'sent', () => 'refused')`;
+  // The worker is the real one: it knows the compiler, and has no page.
+  assert.deepEqual(await page.inWorker(`[typeof document, typeof Buffer, location.protocol]`), ['undefined', 'function', 'blob:']);
+  for (const where of ['https://example.com/x', 'https://api.github.com.example.com/x', 'http://127.0.0.1:9/x', site.url]) {
+    assert.equal(await page.run(attempt(where)), 'refused', where);
+    assert.equal(await page.inWorker(attempt(where)), 'refused', `worker: ${where}`);
+  }
   assert.equal(page.outside.length, 0, 'the browser refused before anything was sent');
+  // What is allowed gets out, or the test would prove nothing.
+  await page.inWorker(attempt('https://api.github.com/x'));
+  assert.deepEqual(page.outside, ['https://api.github.com/x']);
   assert.match(await page.run(`(() => { try { document.body.innerHTML = '<b>x</b>'; return 'allowed'; } catch (e) { return e.message; } })()`), /TrustedHTML/);
+  assert.match(await page.run(`(() => { try { new Worker('engine/worker.js'); return 'allowed'; } catch (e) { return e.message; } })()`), /TrustedScriptURL/);
 });
 
 test('progress is shown, and Stop ends the work at once', { skip }, async t => {
@@ -188,7 +208,7 @@ test('progress is shown, and Stop ends the work at once', { skip }, async t => {
   assert.match(await text(page, '.working [aria-current]'), /Get the skills/);
   assert.equal(await text(page, '#go'), 'Stop');
   await press(page, 'Stop');
-  await page.until(`document.querySelector('.message.calm h2')?.innerText === 'Stopped'`);
+  await page.until(`document.querySelector('.message.calm h2')?.innerText === 'Check stopped'`);
   const asked = github.requests.length;
   await new Promise(resolve => setTimeout(resolve, 600));
   assert.ok(github.requests.length - asked <= 16, 'only what was under way still arrives');
@@ -272,6 +292,32 @@ test('a page full of skills, long lines and long messages stays quick', { skip }
   clean(page);
 });
 
+test('a way out of a problem leads to the same version', { skip }, async t => {
+  const { dir } = await repository(t, Object.fromEntries(['a', 'b'].flatMap(n => [[`${n}/s/SKILL.md`, skillText('old', '', `s${n}`)], [`${n}/s/data.txt`, 'x'.repeat(20 * 1024 * 1024)]])));
+  git(dir, 'tag', 'v1');
+  await write(dir, { 'a/s/SKILL.md': skillText('new', '', 'sa') });
+  git(dir, 'commit', '-qam', 'two');
+  const github = fakeGitHub({ 'o/r': dir }), page = await visit('o/r/missing@v1', github), asked = () => github.requests.filter(r => r.kind === 'commit').map(r => r.url.split('/').pop());
+  await press(page, 'Check the whole repository');
+  await page.until(`document.querySelector('.message h2')?.innerText === 'Too much for one check'`);
+  assert.match(await text(page, '.message'), /a \(1 skill\)/);
+  await press(page, 'a (1 skill)');
+  await page.until(`document.querySelector('#detail .file, #detail .untouched')`);
+  assert.deepEqual(asked(), ['v1', 'v1', 'v1']);
+  assert.equal(await page.run(`document.getElementById('source').value`), 'o/r/a@v1');
+  clean(page);
+});
+
+test('a download for one skill says what it leaves out, and is never empty', { skip }, async t => {
+  const { dir } = await repository(t, { 'skills/a/SKILL.md': skillText('Read [b](../b/SKILL.md) first. Use AskUserQuestion.', '', 'a'), 'skills/b/SKILL.md': skillText('x', '', 'b') }), page = await visit('o/r', fakeGitHub({ 'o/r': dir }));
+  await page.run(`document.querySelector('[aria-label^="a for Codex"]').click()`);
+  await page.until(`document.querySelector('#detail .needs')`);
+  assert.match(await text(page, '#detail .needs'), /uses b\..*does not contain it/);
+  const result = await page.run(`(async () => { const { Engine } = await import('./engine/client.js'), engine = new Engine(); await engine.run('open', { source: null, targets: ['codex'] }); try { await engine.run('zip', { targets: ['codex'], skill: 'nope', target: 'codex' }); return 'empty'; } catch (e) { return e.message; } finally { engine.stop(); } })()`);
+  assert.match(result, /nothing to download/);
+  clean(page);
+});
+
 test('a link fills in the form and starts nothing', { skip }, async t => {
   const { dir } = await repository(t, { 'a/SKILL.md': skillText('x', '', 'a') }), github = fakeGitHub({ 'o/r': dir }), page = await browser.page(site.url + '#source=o%2Fr&targets=pi,nonsense,__proto__', { github });
   await page.until(`document.querySelector('.message')`);
@@ -290,6 +336,7 @@ test('it fits a phone, follows the system colours, and can be used without a mou
     assert.equal(await page.run('getComputedStyle(document.body).backgroundColor'), scheme === 'dark' ? 'rgb(10, 15, 20)' : 'rgb(246, 248, 250)');
     // Everything that can be used has a name, and is a real control.
     assert.equal(await page.run(`[...document.querySelectorAll('button, input, a')].filter(e => !(e.getAttribute('aria-label') || e.innerText?.trim() || e.labels?.length)).length`), 0);
+    if (width < 700) assert.deepEqual(await page.run(`[...document.querySelectorAll('button:not(.link), .chip')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 40).map(b => b.innerText)`), [], 'large enough for a finger');
     clean(page);
     await page.close();
   }
@@ -310,6 +357,7 @@ test('text can be read in both schemes: the contrast is at least 4.5 to 1', { sk
       const background = e => { const layers = []; for (; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c[3]) layers.push(c); if (c[3] === 1) break; } return layers.reverse().reduce((under, c) => over(c, under), [255, 255, 255]); };
       const found = new Set(), walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       while (walker.nextNode()) { const e = walker.currentNode.parentElement; if (!walker.currentNode.data.trim() || !e.offsetParent || e.closest('.sr-only, .skip, noscript, script')) continue; const b = background(e), style = getComputedStyle(e); let c = parse(style.color); c[3] *= Number(style.opacity); const [x, y] = [light(over(c, b)), light(b)].sort((p, q) => q - p), ratio = (x + 0.05) / (y + 0.05); if (ratio < 4.5) found.add(e.tagName + '.' + e.className + ' ' + ratio.toFixed(2) + ' ' + walker.currentNode.data.trim().slice(0, 20)); }
+      for (const e of document.querySelectorAll('#source, .chip span')) { const [x, y] = [light(parse(getComputedStyle(e).borderTopColor)), light(background(e.parentElement))].sort((p, q) => q - p), ratio = (x + 0.05) / (y + 0.05); if (ratio < 3) found.add('border of ' + (e.id || e.innerText) + ' ' + ratio.toFixed(2)); }
       return [...found];
     })()`);
     assert.deepEqual(low, [], scheme);

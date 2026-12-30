@@ -28,9 +28,10 @@ async function convertFor(targets) {
     throw error;
   }
   if (tree.failure) throw tree.failure;
-  let files = 0, bytes = 0;
-  for (const output of result.outputs) for (const file of output.files) { files++; bytes += file.data.length; }
-  return { report: result.report, size: { files, bytes, tooLarge: files > LIMITS.outputFiles || bytes > LIMITS.outputBytes } };
+  // The same check as for the download, so that the page never offers one that fails.
+  let refusal = null;
+  if (result.outputs.length) try { exportFiles(result.outputs, result.report); } catch (error) { refusal = { code: error.code, message: error.message }; }
+  return { report: result.report, refusal };
 }
 
 /** The page says for which agents it wants something, so that it never gets the answer to another choice. */

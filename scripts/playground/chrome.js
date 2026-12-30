@@ -86,6 +86,8 @@ export async function openBrowser() {
     };
     const self = {
       run, problems, outside, send,
+      /** Run something inside the worker that was started last. */
+      async inWorker(expression) { const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, [...sessions].at(-1)); if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text); return result.value; },
       /** Wait until an expression is true. */
       async until(expression, milliseconds = 20_000) {
         for (const end = Date.now() + milliseconds; ;) {
