@@ -1,0 +1,12 @@
+{
+  "name": "skillbridge-cli",
+  "version": "0.1.0",
+  "description": "Compile platform-specific agent skills into portable Agent Skills, with explicit compatibility reports.",
+  "type": "module",
+  "bin": { "skillbridge": "./src/cli.js" },
+  "scripts": { "test": "node --test", "check": "node --check src/cli.js && node --check src/compiler.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "yaml": "^2.9.1" },
+  "license": "MIT",
+  "files": ["src", "README.md", "LICENSE", "docs", "examples"]
+}
