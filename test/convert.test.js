@@ -99,6 +99,10 @@ test('tools are renamed only where the target documents a name', async t => {
   assert.match(universal.text, /`AskUserQuestion`: Claude Code's user-question tool\. Use the equivalent here; if there is none, ask the user/);
 });
 
+test('a tool name that is also a common word is set in code', async t => {
+  assert.match((await convertOne(t, skillText('Use AskUserQuestion first.'), { target: 'opencode' })).text, /Use `question` first\./);
+});
+
 test('code, URLs and links survive exactly, and calls are explained', async t => {
   const body = 'See https://x.dev/AskUserQuestion and [d](docs/TodoWrite.md).\n\n1. step\n\n       ```js\n       AskUserQuestion({ questions: [] })\n       ```\n\nRun `Task(prompt="x")`.';
   const r = await convertOne(t, { 'SKILL.md': skillText(body), 'docs/TodoWrite.md': 'x' }, { target: 'gemini-cli' });
@@ -108,8 +112,8 @@ test('code, URLs and links survive exactly, and calls are explained', async t =>
 });
 
 test('works in languages other than English', async t => {
-  const r = await convertOne(t, skillText('**`AskUserQuestion`** で確認し、`Read` は対象外です。'), { target: 'gemini-cli' });
-  assert.match(r.text, /\*\*`ask_user`\*\* で確認し、`read_file` は対象外です。/);
+  const r = await convertOne(t, skillText('**`AskUserQuestion`** で確認し、`WebFetch` は対象外です。'), { target: 'gemini-cli' });
+  assert.match(r.text, /\*\*`ask_user`\*\* で確認し、`web_fetch` は対象外です。/);
 });
 
 test('host tools in bundled documents are explained, and the documents are not modified', async t => {

@@ -8,6 +8,8 @@ import { sortEntries } from './local.js';
 const run = promisify(execFile);
 const FETCH_TIMEOUT = 120_000;
 const MAX_LISTING = 64 * 1024 * 1024;
+// From `git rev-parse --local-env-vars`: each would point git at another repository.
+const REPOSITORY_VARIABLES = ['GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_COMMON_DIR', 'GIT_CONFIG', 'GIT_DIR', 'GIT_GRAFT_FILE', 'GIT_IMPLICIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_NAMESPACE', 'GIT_OBJECT_DIRECTORY', 'GIT_PREFIX', 'GIT_REPLACE_REF_BASE', 'GIT_SHALLOW_FILE', 'GIT_WORK_TREE'];
 
 const SLUG = /^(?:github:)?([A-Za-z0-9][A-Za-z0-9-]*)\/([\w.-]+?)(?:\.git)?(\/[^@]*)?(?:@(.+))?$/;
 const URL_PATH = /^\/([A-Za-z0-9][A-Za-z0-9-]*)\/([\w.-]+?)(?:\.git)?(?:\/(?:tree|blob)\/([^/]+)(\/.*)?)?\/?$/;
@@ -46,7 +48,7 @@ export async function openGitHub(source, { url = `https://github.com/${source.ow
   const store = await fs.mkdtemp(path.join(os.tmpdir(), 'skillbridge-git-'));
   const flags = ['-c', 'core.hooksPath=/dev/null', '-c', 'protocol.allow=never', '-c', `protocol.${protocol}.allow=always`, '-c', 'credential.interactive=never', '-C', store];
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1', GIT_LFS_SKIP_SMUDGE: '1' };
-  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES']) delete env[key];
+  for (const key of REPOSITORY_VARIABLES) delete env[key];
   const git = (...args) => run('git', [...flags, ...args], { env, encoding: 'buffer', maxBuffer: MAX_LISTING, timeout: FETCH_TIMEOUT });
   const close = () => fs.rm(store, { recursive: true, force: true });
 

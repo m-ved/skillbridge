@@ -2,6 +2,22 @@
 
 Newest first. Add an entry when a choice would otherwise look arbitrary to the next maintainer.
 
+## 11. A common word is renamed only when the text calls it a tool
+
+`Edit` may be a tool or the label of a button. "the `Edit` tool" is renamed; a lone `Edit` gets a note. For the same reason, two tools that share one name on the target are not renamed: "prefer `apply_patch` over `apply_patch`" says nothing. The result has more notes and fewer wrong sentences.
+
+## 10. "Ready" must never hide a lost protection
+
+An independent review of 0.2 reproduced several ways to lose a restriction while the report said "ready". What follows from it, with a test for each in `test/review.test.js`:
+
+- Of two conflicting settings, the restrictive one wins. An unclear value counts as set.
+- A skill for its own platform is copied unchanged only if that platform honours its settings.
+- Notes from an earlier conversion are kept, because a restriction may exist only there.
+- Text that was harmless elsewhere is disarmed if Claude Code would run it while loading.
+- A file that cannot be read cleanly is still scanned.
+
+The first version of the disarming rule was too broad and damaged `assert!` in 24 public skills. Run changes over real collections, not only over tests.
+
 ## 9. No `doctor` command
 
 It was proposed for the CLI. Every check it could make is already part of `inspect`, `validate` or a clear error message, such as a missing `git`. Reconsider when there is a problem that only it could find.

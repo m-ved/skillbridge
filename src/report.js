@@ -3,7 +3,7 @@
 import { PLATFORMS, TARGETS } from './platforms/index.js';
 
 export function printable(text, { multiline = false } = {}) {
-  return String(text).replace(/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u2069]/g, c => (multiline && (c === '\n' || c === '\t') ? c : `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`));
+  return String(text).replace(/[\x00-\x1f\x7f-\x9f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e01ef}]/gu, c => (multiline && (c === '\n' || c === '\t') ? c : `\\u{${c.codePointAt(0).toString(16)}}`));
 }
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -66,6 +66,7 @@ function line({ severity, code, message, locations = [] }, indent = '  ') {
 
 function describeChange(c) {
   if (c.type === 'tool-renamed') return `${c.from} -> ${c.to}${c.count > 1 ? ` (${c.count} times)` : ''}`;
+  if (c.type === 'command-disarmed') return `${c.count} load-time command(s) turned into plain text`;
   if (c.type === 'license-added') return `license copied from ${c.detail}`;
   if (c.type === 'invocation-policy') return `manual-only setting written to ${c.detail}`;
   return `manual-only guard added to the ${c.detail}`;

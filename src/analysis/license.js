@@ -1,7 +1,7 @@
 // Identify the license that applies to a skill. This is a lookup, not legal advice.
 import path from 'node:path';
 
-const FILE = /^(?:licen[cs]e|copying|unlicense)(?:[.-][\w.-]+)?$/i;
+const FILE = /^(?:licen[cs]e|copying|unlicense)(?:-(?:mit|apache|apache-2\.0|bsd|isc|mpl|a?gpl|lgpl|cc0|unlicense))?(?:\.(?:txt|md|rst))?$/i;
 // Tested in order; the first match wins.
 const TEXTS = [
   ['Apache-2.0', /Apache License,?\s+Version 2\.0/i],

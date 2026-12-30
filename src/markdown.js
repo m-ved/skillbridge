@@ -5,8 +5,9 @@
 // input exactly; a test enforces that.
 
 const FENCE = /^((?:[ \t]*>)*[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(`{3,}|~{3,})(.*)$/;
-// Order matters: a code span wins over anything inside it.
-const INLINE = /(?<comment><!--[\s\S]*?-->)|(?<!`)(?<ticks>`+)(?!`)(?<code>(?:(?!\n[ \t]*\n)[\s\S])*?[^`])\k<ticks>(?!`)|(?<link>\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*(?:\s+"[^"\n]*")?\))|(?<url>\bhttps?:\/\/[^\s<>)\]]+)/g;
+// Order matters: a code span wins over anything inside it. A comment is matched
+// by its start only, because a lazy search for a missing end is quadratic.
+const INLINE = /(?<comment><!--)|(?<!`)(?<ticks>`+)(?!`)(?<code>(?:(?!\n[ \t]*\n)[\s\S])*?[^`])\k<ticks>(?!`)|(?<link>\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*(?:\s+"[^"\n]*")?\))|(?<url>\bhttps?:\/\/[^\s<>)\]]+)/g;
 
 /**
  * @typedef {{ kind: 'text'|'fence'|'code'|'comment'|'link'|'url', text: string, line: number, content?: string }} Segment
@@ -53,11 +54,19 @@ function inline(text, firstLine) {
     out.push({ kind, text: value, line, ...(content === undefined ? {} : { content }) });
     line += value.split('\n').length - 1;
   };
-  for (const match of text.matchAll(INLINE)) {
-    push('text', text.slice(index, match.index));
+  const lastEnd = text.lastIndexOf('-->');
+  const pattern = new RegExp(INLINE);
+  for (let match; (match = pattern.exec(text));) {
     const { comment, code, link } = match.groups;
-    if (comment) push('comment', match[0]);
-    else if (code !== undefined) push('code', match[0], code.trim());
+    if (comment && lastEnd < match.index) continue;
+    push('text', text.slice(index, match.index));
+    if (comment) {
+      pattern.lastIndex = text.indexOf('-->', match.index) + 3;
+      push('comment', text.slice(match.index, pattern.lastIndex));
+      index = pattern.lastIndex;
+      continue;
+    }
+    if (code !== undefined) push('code', match[0], code.trim());
     else if (link) push('link', match[0], link.slice(2, -1).replace(/\s+"[^"\n]*"$/, ''));
     else push('url', match[0]);
     index = match.index + match[0].length;

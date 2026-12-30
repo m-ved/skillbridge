@@ -26,6 +26,7 @@ export default {
   sidecar: {
     path: 'agents/openai.yaml',
     handles: ['manualOnly'],
+    isManualOnly: settings => settings?.policy?.allow_implicit_invocation === false,
     /** @returns merged file text; the author's own settings are kept. */
     render: existing => stringify({ ...existing, policy: { ...existing?.policy, allow_implicit_invocation: false } })
   },

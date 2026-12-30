@@ -3,7 +3,8 @@ import path from 'node:path';
 import { lineIndex } from '../lines.js';
 import { segment } from '../markdown.js';
 
-const BUNDLED = /^(?:references|scripts|assets|templates|resources|examples)\/[\w./-]*[\w-]+\.\w+$/;
+const BUNDLED = /^(?:references|scripts|assets|templates|resources|examples)\/[\w./-]+$/;
+const EXTENSION = /[\w-]\.\w{1,10}$/;
 
 /**
  * @param {{ text: string, firstLine: number, dir: string, own: Set<string>, tree: Map<string, unknown>, skillDirs: Map<string, string> }} input
@@ -16,7 +17,7 @@ export function findFileReferences({ text, firstLine, dir, own, tree, skillDirs 
     const target = cleanTarget(seg.content);
     if (!target) continue;
     // A link is always a reference. A code span is one only when it clearly names a bundled file.
-    if (seg.kind === 'code' && !BUNDLED.test(target.replace(/^\.\//, '')) && !/^\.\.\/[\w./-]+$/.test(target)) continue;
+    if (seg.kind === 'code' && !(BUNDLED.test(target.replace(/^\.\//, '')) && EXTENSION.test(target)) && !/^\.\.\/[\w./-]+$/.test(target)) continue;
     const resolved = path.posix.normalize(path.posix.join(dir || '.', target)).replace(/^\.\//, '').replace(/\/$/, '');
     const inside = !dir ? !resolved.startsWith('..') : resolved === dir || resolved.startsWith(dir + '/');
     const item = { target: seg.content, line: seg.line };
@@ -44,13 +45,14 @@ function cleanTarget(value) {
   return target.includes('/') || /\.\w+$/.test(target) ? target : null;
 }
 
-const NAME = '[a-z0-9]+(?:-[a-z0-9]+)*';
-const QUALIFIED = new RegExp(`(?<![\\w/.-])([a-z0-9][a-z0-9-]*):(${NAME})(?![\\w:])`, 'g');
+// Loose on purpose and bounded: every match is looked up in the list of known names.
+const NAME = '[a-z0-9][a-z0-9-]{0,63}';
+const QUALIFIED = new RegExp(`(?<![\\w/.-])([a-z0-9][a-z0-9-]{0,63}):(${NAME})(?![\\w:-])`, 'g');
 const FORMS = [
-  ['command', new RegExp(`(?<![\\w/.~:$<-])/(${NAME})(?![\\w/.-]*[\\w/])`, 'g')],
+  ['command', new RegExp(`(?<![\\w/.~:$<-])/(${NAME})(?![\\w/-]|\\.\\w)`, 'g')],
   ['name', new RegExp(`\\*\\*/?(${NAME})\\*\\*`, 'g')],
   // Undecorated, only a hyphenated name is distinctive enough: "the review skill" may be any skill.
-  ['name', /(?<![\w/.-])([a-z0-9]+(?:-[a-z0-9]+)+) skill\b/g]
+  ['name', /(?<![\w/.-])([a-z0-9]{1,64}-[a-z0-9-]{1,63}) skill\b/g]
 ];
 
 /** References to other skills of the same source, by the ways authors actually write them. */

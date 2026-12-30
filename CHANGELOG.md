@@ -21,6 +21,7 @@ This project follows [Semantic Versioning](https://semver.org). Before 1.0, mino
 - **Breaking:** the library entry point exports `convert`, `inspect`, `validate` and `writeExport` instead of `compileSkill` and `inspectSkill`.
 - Tools without a documented name on the target are explained in a note and no longer paraphrased in the text.
 - Skills that need no change are copied byte for byte.
+- A skill that was converted before keeps its notes, and its manual-only setting is recognised.
 - `validate` reports every problem, including fields outside the specification.
 
 ### Fixed

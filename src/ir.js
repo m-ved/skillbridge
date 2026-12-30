@@ -4,6 +4,7 @@
 // do about it. Everything target-specific happens in emit.js.
 import crypto from 'node:crypto';
 import path from 'node:path';
+import { parse } from 'yaml';
 import { findHostText, findSubstitutions, findTools } from './analysis/constructs.js';
 import { detectPlatform } from './analysis/detect.js';
 import { isLicenseFile, resolveLicense } from './analysis/license.js';
@@ -14,9 +15,13 @@ import { PLATFORMS } from './platforms/index.js';
 
 export const MAX_SKILL_BYTES = 50 * 1024 * 1024;
 export const MAX_SKILL_FILES = 1000;
+// Instructions of this size are useless to an agent, and analysing more invites abuse.
+const MAX_SKILL_MD = 1024 * 1024;
 const MAX_SCANNED_TEXT = 1024 * 1024;
+const MAX_ARGUMENT_NAMES = 50;
 const MANIFESTS = Object.values(PLATFORMS).map(p => p.signals.manifest).filter(Boolean);
-const NOTES = /^\s*<!-- skillbridge:begin -->[\s\S]*?<!-- skillbridge:end -->\n*/;
+// Exactly what emit.js writes. Anything else that uses the markers is the author's text.
+const NOTES = /^\s*<!-- skillbridge:begin -->\n\*\*Compatibility notes\*\* \(converted[^\n]*\)\n\n([\s\S]*?)\n<!-- skillbridge:end -->\n*/;
 
 /**
  * @typedef {{ code: string, severity: 'warning'|'info', message: string, locations?: string[] }} Diagnostic
@@ -34,11 +39,14 @@ const NOTES = /^\s*<!-- skillbridge:begin -->[\s\S]*?<!-- skillbridge:end -->\n*
  *   tools: object[], substitutions: object[], hostText: object[],
  *   dependencies: { name: string, line: number, form: string }[], externalSkills: object[],
  *   files: { path: string, data: Buffer, bytes: number, sha256: string, executable: boolean }[],
- *   license: object, inheritedLicense: Buffer | null, diagnostics: Diagnostic[]
+ *   earlierNotes: string | null, license: object, inheritedLicense: Buffer | null, diagnostics: Diagnostic[]
  * }} Skill
  */
 
 export const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
+
+/** Written into descriptions for targets without a manual-only setting, and read back as that setting. */
+export const MANUAL_PREFIX = 'Manual use only: run this skill only when the user explicitly asks for it by name. ';
 
 /** Combine repeated findings into one diagnostic that lists where they are. */
 export function diagnostic(severity, code, message, locations) {
@@ -79,8 +87,12 @@ export async function loadSkills(tree, { source = 'auto' } = {}) {
   for (const dir of dirs) {
     const file = (dir ? dir + '/' : '') + 'SKILL.md';
     try {
+      const tooLarge = bytes => { if (bytes > MAX_SKILL_MD) throw new Error(`SKILL.md is larger than ${MAX_SKILL_MD / 1024} KiB`); };
+      tooLarge(tree.entries.get(file).bytes);
       const data = await tree.read(file);
+      tooLarge(data.length);
       const text = decode(data, 'SKILL.md');
+      if (text.includes('\0')) throw new Error('SKILL.md contains a NUL character');
       const skill = { dir, data, text, ...parseSkill(text) };
       const folder = path.posix.basename(dir) || path.basename(tree.hostPath) || tree.provenance.repository?.split('/')[1] || '';
       skill.folder = folder;
@@ -100,12 +112,12 @@ async function buildSkill(item, { tree, dirs, names, plugins, source }) {
   const { dir, text, attributes, literals, name, folder } = item;
   const diagnostics = [];
   const files = await collectFiles(tree, dir, dirs, diagnostics);
-  const previous = item.body.match(NOTES)?.[0] ?? '';
+  const [previous, earlierNotes] = item.body.match(NOTES) ?? ['', null];
   const body = item.body.slice(previous.length);
   const bodyLine = item.bodyLine + previous.split('\n').length - 1;
 
   if (attributes.name === undefined) diagnostics.push(diagnostic('info', 'name-from-folder', `No name in the frontmatter; using the folder name "${name}".`));
-  else if (attributes.name !== name) diagnostics.push(diagnostic('warning', 'name-normalized', `"${attributes.name}" is not a valid Agent Skills name; exported as "${name}".`));
+  else if (attributes.name !== name) diagnostics.push(diagnostic('warning', 'name-normalized', `"${attributes.name}" is not a valid Agent Skills name; the export uses "${name}".`));
   if (folder !== name) diagnostics.push(diagnostic('info', 'folder-renamed', `Exported to folder "${name}"; the source folder is "${folder}".`));
 
   let description = typeof attributes.description === 'string' ? attributes.description.trim() : '';
@@ -116,6 +128,11 @@ async function buildSkill(item, { tree, dirs, names, plugins, source }) {
   }
 
   const { metadata, policy, extras } = readFrontmatter(attributes, literals, diagnostics);
+  if (sidecarForbidsModel(files)) policy.modelInvocable = false;
+  if (description.startsWith(MANUAL_PREFIX)) {
+    policy.modelInvocable = false;
+    description = description.slice(MANUAL_PREFIX.length);
+  }
   const manifests = manifestsFor(tree, dir);
   const location = path.posix.join(tree.hostPath.replaceAll('\\', '/') || '.', dir);
   const detected = source === 'auto'
@@ -132,14 +149,14 @@ async function buildSkill(item, { tree, dirs, names, plugins, source }) {
   const substitutions = substitutes ? findSubstitutions(body, { firstLine: bodyLine, ...substitutionOptions }).map(s => ({ ...s, file: 'SKILL.md' })) : [];
   const hostText = findHostText(body, bodyLine).map(h => ({ ...h, file: 'SKILL.md' }));
   for (const file of files) {
-    const content = readableText(file);
-    if (content === null) continue;
+    const { content, binary, complete } = readableText(file);
+    if (!complete) diagnostics.push(diagnostic('warning', 'partly-scanned', `Only the first ${MAX_SCANNED_TEXT / 1024} KiB were scanned.`, [file.path]));
     if (file.path !== 'SKILL.md' && /\.(?:md|mdc|markdown)$/i.test(file.path)) {
       tools.push(...findTools(content, platforms).map(t => ({ ...t, file: file.path })));
       // Hosts substitute placeholders in SKILL.md only, so in other files they were always literal text.
       hostText.push(...findHostText(content).map(h => ({ ...h, file: file.path })));
     }
-    reportScan(scanText(content), file.path, diagnostics);
+    reportScan(scanText(content, { binary }), file.path, diagnostics);
   }
   const code = files.filter(f => f.executable || /^(?:scripts|hooks|bin)\//.test(f.path)).map(f => f.path);
   if (code.length) diagnostics.push(diagnostic('info', 'bundled-code', `Contains ${code.length} script file(s). SkillBridge copied them without running or auditing them.`, code.slice(0, 20)));
@@ -162,7 +179,7 @@ async function buildSkill(item, { tree, dirs, names, plugins, source }) {
   return {
     name, dir, description, text, attributes, body, bodyLine, metadata, policy, extras, source: detected, tools, substitutions, hostText,
     dependencies: [...references.skills, ...mentions.found].sort((a, b) => a.line - b.line), externalSkills: mentions.unknown,
-    files, license, inheritedLicense, diagnostics
+    files, earlierNotes, license, inheritedLicense, diagnostics
   };
 }
 
@@ -182,9 +199,13 @@ async function collectFiles(tree, dir, dirs, diagnostics) {
     if (entry.type !== 'file') throw new Error('Not a regular file: ' + relative);
     const reason = unsafePath(relative);
     if (reason) throw new Error(`Unsafe path ${JSON.stringify(relative)}: ${reason}`);
-    const key = relative.normalize('NFC').toLowerCase();
-    if (folded.has(key)) throw new Error(`"${relative}" and "${folded.get(key)}" are the same file on macOS and Windows`);
-    folded.set(key, relative);
+    // Folders count too: "Docs/a" beside "docs/b", or a file named like a folder.
+    const parts = relative.split('/');
+    for (let depth = 1; depth <= parts.length; depth++) {
+      const place = parts.slice(0, depth).join('/') + (depth < parts.length ? '/' : ''), key = foldPath(place);
+      if ((folded.get(key) ?? place) !== place) throw new Error(`"${place}" and "${folded.get(key)}" are the same path on macOS and Windows`);
+      folded.set(key, place);
+    }
     if (isCredentialFile(relative)) { credentials.push(relative); continue; }
     const data = await tree.read(entry.path);
     // Sizes were listed earlier and the file may have grown since.
@@ -206,7 +227,7 @@ const FIELD_NAMES = new Set([
 /** Translate frontmatter spellings into one policy. Hosts mostly share field names, so one reader covers all of them. */
 function readFrontmatter(a, literals, diagnostics) {
   const metadata = {};
-  for (const key of ['license', 'compatibility']) if (a[key] !== undefined && a[key] !== null) metadata[key] = isPlainObject(a[key]) || Array.isArray(a[key]) ? JSON.stringify(a[key]) : String(a[key]);
+  for (const key of ['license', 'compatibility']) if (a[key] !== undefined && a[key] !== null && String(a[key]).trim()) metadata[key] = isPlainObject(a[key]) || Array.isArray(a[key]) ? JSON.stringify(a[key]) : String(a[key]);
   if (isPlainObject(a.metadata)) {
     const source = literals.get('metadata');
     const converted = [];
@@ -218,15 +239,16 @@ function readFrontmatter(a, literals, diagnostics) {
     if (converted.length) diagnostics.push(diagnostic('info', 'metadata-converted', `The specification only allows text in metadata; converted: ${converted.join(', ')}.`));
   }
 
-  const strings = value => (Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : []).map(v => String(v).trim()).filter(Boolean);
+  const strings = value => (Array.isArray(value) ? value : typeof value === 'string' ? splitPatterns(value) : []).map(v => String(v).trim()).filter(Boolean);
   // YAML reads an unquoted [issue-number] as a list.
   const hint = a['argument-hint'];
   const opencode = a.metadata?.['opencode/autoinvoke'];
   const policy = {
-    modelInvocable: opencode !== undefined ? !isNo(opencode) : !isYes(a['disable-model-invocation']),
+    // Either setting is enough. A second field must never cancel a restriction.
+    modelInvocable: !forbids(a['disable-model-invocation']) && !isNo(opencode),
     userInvocable: !isNo(a['user-invocable']) && !isYes(a['disable-slash-command']),
     argumentHint: hint === undefined || hint === null ? undefined : Array.isArray(hint) ? `[${hint.join(', ')}]` : String(hint),
-    argumentNames: (Array.isArray(a.arguments) ? a.arguments : typeof a.arguments === 'string' ? a.arguments.split(/[\s,]+/) : []).map(String).filter(n => /^[A-Za-z_]\w*$/.test(n)),
+    argumentNames: (Array.isArray(a.arguments) ? a.arguments : typeof a.arguments === 'string' ? a.arguments.split(/[\s,]+/) : []).map(String).filter(n => /^[A-Za-z_]\w{0,63}$/.test(n)).slice(0, MAX_ARGUMENT_NAMES),
     whenToUse: typeof a.when_to_use === 'string' ? a.when_to_use.trim() : undefined,
     paths: strings(a.paths ?? a.globs),
     allowedTools: a['allowed-tools'],
@@ -234,6 +256,9 @@ function readFrontmatter(a, literals, diagnostics) {
     model: a.model, effort: a.effort, context: a.context, agent: a.agent, background: a.background,
     hooks: a.hooks, shell: a.shell, icon: a.icon, color: a.color
   };
+
+  const manual = a['disable-model-invocation'];
+  if (forbids(manual) && !isYes(manual)) diagnostics.push(diagnostic('warning', 'unclear-setting', `disable-model-invocation is ${JSON.stringify(manual)}, which is neither yes nor no. Treated as yes, the safer reading.`));
 
   const extras = {};
   for (const key of Object.keys(a)) {
@@ -246,16 +271,46 @@ function readFrontmatter(a, literals, diagnostics) {
 
 // Claude Code accepts these spellings; YAML 1.2 reads most of them as text.
 // Missing one would silently make a manual-only skill automatic.
-const isYes = value => /^(?:true|yes|on|1)$/i.test(String(value));
-const isNo = value => /^(?:false|no|off|0)$/i.test(String(value));
+const isYes = value => /^\s*(?:true|yes|on|1)\s*$/i.test(String(value));
+const isNo = value => /^\s*(?:false|no|off|0)\s*$/i.test(String(value));
+/** For a restriction: anything that is set and not clearly "no" counts. */
+const forbids = value => value !== undefined && value !== null && String(value).trim() !== '' && !isNo(value);
+
+/** Split on commas, except inside braces as in "*.{ts,tsx}". */
+function splitPatterns(value) {
+  const parts = [''];
+  let depth = 0;
+  for (const c of value) {
+    if (c === '{') depth++;
+    else if (c === '}' && depth) depth--;
+    if (c === ',' && !depth) parts.push(''); else parts[parts.length - 1] += c;
+  }
+  return parts;
+}
+
+/** The key under which case-insensitive file systems would look a path up. */
+export const foldPath = file => file.replace(/\/$/, '').normalize('NFC').toLowerCase();
+
+/** Settings files such as Codex's agents/openai.yaml carry policy outside SKILL.md. */
+export function readSettings(file) {
+  try { const value = parse(file.data.toString('utf8'), { maxAliasCount: 20 }); return value === null ? {} : value; } catch { return undefined; }
+}
+
+function sidecarForbidsModel(files) {
+  return Object.values(PLATFORMS).some(({ sidecar }) => {
+    const file = sidecar && files.find(f => f.path === sidecar.path);
+    return file ? sidecar.isManualOnly(readSettings(file)) : false;
+  });
+}
 
 function decode(data, name) {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(data); } catch { throw new Error(name + ' is not valid UTF-8'); }
 }
 
+/** Always returns something: a stray byte or padding must not switch the checks off. */
 function readableText(file) {
-  if (file.bytes > MAX_SCANNED_TEXT || file.data.includes(0)) return null;
-  try { return decode(file.data, file.path); } catch { return null; }
+  const binary = file.data.includes(0) && !/\.(?:md|mdc|txt|[cm]?[jt]sx?|py|sh|bash|zsh|ps1|rb|pl|ya?ml|json|toml)$/i.test(file.path);
+  return { content: file.data.toString('utf8', 0, MAX_SCANNED_TEXT), binary, complete: binary || file.bytes <= MAX_SCANNED_TEXT };
 }
 
 function reportScan(findings, file, diagnostics) {
@@ -281,7 +336,7 @@ function manifestsFor(tree, dir) {
 async function pluginNames(tree) {
   const names = new Set();
   for (const file of tree.entries.keys()) {
-    if (!/(?:^|\/)(?:\.[a-z]+-plugin\/)?plugin\.json$/.test(file) || names.size > 200) continue;
+    if (!/(?:^|\/)(?:\.[a-z]+-plugin\/)?plugin\.json$/.test(file) || names.size > 200 || tree.entries.get(file).bytes > MAX_SCANNED_TEXT) continue;
     try {
       const { name } = JSON.parse(decode(await tree.read(file), file));
       if (typeof name === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(name)) names.add(name);

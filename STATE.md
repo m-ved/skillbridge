@@ -18,7 +18,7 @@ npm ci && npm run check && npm test
 npm run verify:hosts            # uses the agents installed on your machine, offline
 ```
 
-After a change to detection or analysis, also run `inspect` on a few large public collections and read the findings. Most defects in 0.2 were found that way and not by the tests.
+After a change to detection or analysis, also run `inspect` on a few large public collections and read the findings. Most defects in 0.2 were found that way or by an independent review, and not by the first tests. See decision 10.
 
 ## Known limitations
 

@@ -9,11 +9,8 @@ export function unifiedDiff(before, after, fromName, toName, context = 3) {
   while (head < a.length && head < b.length && a[head] === b[head]) head++;
   let tail = 0;
   while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
-  const rows = [
-    ...a.slice(0, head).map(t => [' ', t]),
-    ...compare(a.slice(head, a.length - tail), b.slice(head, b.length - tail)),
-    ...a.slice(a.length - tail).map(t => [' ', t])
-  ];
+  const same = part => part.map(t => [' ', t]);
+  const rows = same(a.slice(0, head)).concat(compare(a.slice(head, a.length - tail), b.slice(head, b.length - tail)), same(a.slice(a.length - tail)));
 
   const out = [`--- ${fromName}`, `+++ ${toName}`];
   let oldLine = 1, newLine = 1, hunk = null, quiet = 0;
@@ -23,7 +20,8 @@ export function unifiedDiff(before, after, fromName, toName, context = 3) {
     const count = sign => kept.filter(([s]) => s === ' ' || s === sign).length;
     // An empty side starts at line 0, as in GNU diff.
     const range = (first, sign) => `${count(sign) ? first : first - 1},${count(sign)}`;
-    out.push(`@@ -${range(hunk.old, '-')} +${range(hunk.new, '+')} @@`, ...kept.map(([s, t]) => s + t));
+    out.push(`@@ -${range(hunk.old, '-')} +${range(hunk.new, '+')} @@`);
+    for (const [sign, text] of kept) out.push(sign + text);
     hunk = null;
   };
   rows.forEach(([sign, text], index) => {

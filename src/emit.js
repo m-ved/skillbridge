@@ -1,11 +1,10 @@
 // IR + target -> the files of one exported skill, and an account of what changed.
-import { parse } from 'yaml';
 import { CAPABILITIES } from './capabilities.js';
 import { checkMetadata, isPlainObject, LIMITS, printSkill } from './format.js';
-import { diagnostic, list, sha256 } from './ir.js';
-import { PLATFORMS } from './platforms/index.js';
+import { diagnostic, foldPath, list, MANUAL_PREFIX, readSettings, sha256 } from './ir.js';
+import { isAmbiguous, PLATFORMS } from './platforms/index.js';
 
-const MANUAL_PREFIX = 'Manual use only: run this skill only when the user explicitly asks for it by name. ';
+const MANUAL_NOTE = 'Run this skill only if the user explicitly asked for it. Otherwise stop here.';
 
 /**
  * @param {import('./ir.js').Skill} skill
@@ -17,20 +16,31 @@ export function emit(skill, targetId, { included }) {
   const files = skill.files.filter(f => f.path !== 'SKILL.md').map(f => ({ ...f, origin: 'copied' }));
   const changes = [], diagnostics = [], notes = [];
 
+  // For its own platform a skill is right as it is, unless it uses settings that
+  // the platform ignores. The author may not know that, so those are translated.
   const native = skill.source.platform === targetId;
   let text = skill.text;
-  if (!native || (targetId === 'universal' && checkMetadata(skill.attributes, { folderName: skill.name }).length)) {
-    const body = rewriteTools(skill, target, { changes, diagnostics, notes });
-    explainSubstitutions(skill, target, { diagnostics, notes });
-    const fields = translatePolicy(skill, target, { files, changes, diagnostics, notes });
-    explainReferences(skill, target, { notes });
-    reportHostText(skill, target, diagnostics);
+  if (native && skill.policy.allowedTools !== undefined) diagnostics.push(diagnostic('info', 'permission-grant', `Pre-approves tools: ${list([skill.policy.allowedTools].flat().map(String))}. Check that you want that.`));
+  if (!native || ignoredSettings(skill, target).length || (targetId === 'universal' && checkMetadata(skill.attributes, { folderName: skill.name }).length)) {
+    let body = skill.body;
+    if (!native) {
+      body = rewriteTools(skill, target, { changes, diagnostics, notes });
+      if (!target.substitutions) explainSubstitutions(skill, target, { diagnostics, notes });
+    }
+    const fields = translatePolicy(skill, target, { native, files, changes, diagnostics, notes });
+    if (!native) explainReferences(skill, target, { notes });
     // A skill that needed nothing is passed through byte for byte.
-    if (body !== skill.body || notes.length || fields.changed) text = printSkill(fields.attributes, renderNotes(skill, target, notes) + body);
+    const edited = body !== skill.body || notes.length || fields.changed;
+    if (edited) text = printSkill(fields.attributes, renderNotes(skill, target, notes) + body);
+    // Last, so that it covers the notes as well: they can quote the skill or an earlier conversion.
+    if (!native && target.substitutions) text = disarmCommands(text, target, { changes, diagnostics });
+    if (skill.earlierNotes) diagnostics.push(diagnostic('warning', 'converted-before', 'This skill is already the result of a conversion. Its notes were kept, but they were written for another target. Converting the original gives a better result.'));
     const problems = checkMetadata(fields.changed ? fields.attributes : skill.attributes, { folderName: skill.name, extraFields: Object.values(target.fields).concat(target.hideFromUserField ?? []) });
     if (problems.length) throw new Error(`Internal error: ${skill.name} for ${targetId} would be invalid: ${problems.join('; ')}`);
   }
 
+  // "universal" is no host, so another host's folders are out of place there too.
+  if (!native || targetId === 'universal') reportHostText(skill, target, diagnostics);
   const missing = [...new Set(skill.dependencies.map(d => d.name))].filter(n => !included.has(n) && n !== skill.name);
   if (missing.length) diagnostics.push(diagnostic('warning', 'dependency-not-included', `Uses skills that are not part of this export: ${list(missing, 20)}.`, skill.dependencies.filter(d => missing.includes(d.name)).map(d => `SKILL.md:${d.line}`)));
 
@@ -39,7 +49,10 @@ export function emit(skill, targetId, { included }) {
   const unchanged = text === skill.text;
   files.unshift({ path: 'SKILL.md', data: unchanged ? original.data : data, bytes: unchanged ? original.bytes : data.length, sha256: unchanged ? original.sha256 : sha256(data), executable: false, origin: unchanged ? 'copied' : 'converted' });
   if (skill.inheritedLicense) {
-    files.push({ path: 'LICENSE', data: skill.inheritedLicense, bytes: skill.inheritedLicense.length, sha256: sha256(skill.inheritedLicense), executable: false, origin: 'copied' });
+    const taken = new Set(files.map(f => foldPath(f.path.split('/')[0])));
+    const file = ['LICENSE', 'LICENSE.txt', 'LICENSE-upstream.txt'].find(name => !taken.has(foldPath(name)));
+    if (!file) throw new Error('No free name for the license file');
+    files.push({ path: file, data: skill.inheritedLicense, bytes: skill.inheritedLicense.length, sha256: sha256(skill.inheritedLicense), executable: false, origin: 'copied' });
     changes.push({ type: 'license-added', detail: skill.license.inheritedFile });
   }
   files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -47,7 +60,8 @@ export function emit(skill, targetId, { included }) {
 }
 
 const where = item => `${item.file}:${item.line}`;
-const code = value => '`' + value + '`';
+/** Quote a value from a skill. Without its line breaks and backticks it cannot leave the quotes. */
+const code = value => '`' + String(value).replace(/\s+/g, ' ').replaceAll('`', "'") + '`';
 
 /**
  * Rename tools where the target documents a name, and explain every other
@@ -60,12 +74,18 @@ const code = value => '`' + value + '`';
  */
 function rewriteTools(skill, target, { changes, diagnostics, notes }) {
   const renamed = new Map(), explained = new Map();
+  // "Prefer `Edit` over `Write`" means nothing once both have the same name.
+  const users = new Map();
+  for (const { capability } of skill.tools) {
+    const name = target.tools[capability]?.emit;
+    if (name) users.set(name, new Set(users.get(name)).add(capability));
+  }
   let body = '', index = 0;
   for (const tool of skill.tools) {
     const name = target.tools[tool.capability]?.emit ?? null;
     if (name === tool.token) continue;
-    if (name && tool.file === 'SKILL.md' && tool.kind === 'name' && !tool.qualified && skill.source.platform) {
-      body += skill.body.slice(index, tool.start) + (skill.body[tool.start] === '`' ? code(name) : name);
+    if (name && users.get(name).size === 1 && tool.file === 'SKILL.md' && tool.kind === 'name' && tool.certain && !tool.qualified && skill.source.platform) {
+      body += skill.body.slice(index, tool.start) + (skill.body[tool.start] === '`' || isAmbiguous(name) ? code(name) : name);
       index = tool.end;
       const entry = renamed.get(tool.token) ?? { to: name, count: 0 };
       entry.count++;
@@ -101,8 +121,22 @@ function rewriteTools(skill, target, { changes, diagnostics, notes }) {
   return body;
 }
 
+/**
+ * Claude Code runs !`command` while it loads a skill. In a skill from anywhere
+ * else that was ordinary text, and it has to stay ordinary text. By its
+ * documentation, "!" counts at the start of a line or after whitespace, so the
+ * end of `assert!` is not a command.
+ */
+function disarmCommands(text, target, { changes, diagnostics }) {
+  let count = 0;
+  const safe = text.replace(/(?<=^|\s)!(?=`)|(?<=^[ \t]*`{3,}[ \t]*)!/gm, () => { count++; return ''; });
+  if (!count) return text;
+  changes.push({ type: 'command-disarmed', count });
+  diagnostics.push(diagnostic('warning', 'command-disarmed', `${target.label} would run ${count} command(s) written as !\`command\` while loading the skill. The "!" was removed, so they stay text. If they are meant to run, pass --source ${target.id}.`));
+  return safe;
+}
+
 function explainSubstitutions(skill, target, { diagnostics, notes }) {
-  if (target.substitutions) return;
   const of = kind => skill.substitutions.filter(s => s.kind === kind);
   const names = kind => list(of(kind).map(s => code(s.token)), 6);
   const adapted = (kind, note, message) => {
@@ -122,13 +156,13 @@ function explainSubstitutions(skill, target, { diagnostics, notes }) {
     diagnostics.push(diagnostic('warning', 'plugin-files', 'Uses files of the plugin that contained the skill. They are outside the skill folder and were not exported.', of('plugin-dir').map(where)));
   }
   if (of('command').length) {
-    notes.push('Text of the form !`command` was meant to be replaced by that command\'s output. It has not been run. Run it yourself if it is needed and permitted.');
+    notes.push('A code span or block marked with an exclamation mark holds a command whose output was meant to appear there. It has not been run. Run it yourself if it is needed and permitted.');
     diagnostics.push(diagnostic('warning', 'dynamic-command', `Commands that Claude Code runs while loading the skill are plain text in ${target.label}.`, of('command').map(where)));
   }
 }
 
 /** Carry invocation, permission and execution settings over, or say what was lost. */
-function translatePolicy(skill, target, { files, changes, diagnostics, notes }) {
+function translatePolicy(skill, target, { native: own, files, changes, diagnostics, notes }) {
   const { policy, metadata, extras } = skill;
   const attributes = { name: skill.name, description: skill.description, ...metadata };
   const native = {};
@@ -144,7 +178,7 @@ function translatePolicy(skill, target, { files, changes, diagnostics, notes }) 
     } else if (target.sidecar?.handles.includes('manualOnly')) handled = writeSidecar(target.sidecar, files, changes, diagnostics);
     if (!handled) {
       attributes.description = MANUAL_PREFIX + attributes.description;
-      notes.push('Run this skill only if the user explicitly asked for it. Otherwise stop here.');
+      if (!skill.earlierNotes?.includes(MANUAL_NOTE)) notes.push(MANUAL_NOTE);
       changes.push({ type: 'manual-guard', detail: 'description and note' });
       lost('warning', 'disable-model-invocation', f.manualOnly
         ? `Kept, but ${target.partial.manualOnly}. The description also says that the skill is for manual use.`
@@ -163,6 +197,9 @@ function translatePolicy(skill, target, { files, changes, diagnostics, notes }) 
   }
   if (policy.argumentHint !== undefined && !keep('argumentHint', policy.argumentHint)) lost('info', 'argument-hint', `${target.label} does not show argument hints.`);
   if (policy.argumentNames.length) keep('argumentNames', policy.argumentNames);
+  for (const key of ['context', 'agent', 'background']) {
+    if (!keep(key, policy[key]) && !(key === 'context' && policy.context === 'fork')) lost('info', key, `${target.label} has no equivalent setting.`);
+  }
   if (policy.context === 'fork' && !f.context) {
     notes.push(`Written to run in a separate subagent${policy.agent ? ` of type ${code(policy.agent)}` : ''}. Delegate it if this agent can; otherwise do the work here.`);
     lost('warning', 'context', `${target.label} cannot start a skill in its own subagent; a note asks the agent to delegate.`);
@@ -173,7 +210,8 @@ function translatePolicy(skill, target, { files, changes, diagnostics, notes }) 
   }
   if (policy.hooks !== undefined && !keep('hooks', policy.hooks)) lost('warning', 'hooks', `Hooks are not exported. Anything they enforced (${list(isPlainObject(policy.hooks) ? Object.keys(policy.hooks) : ['unknown events'])}) no longer happens.`);
   // Tool grants name one host's tools and widen permissions, so they never cross hosts.
-  if (policy.allowedTools !== undefined) lost('info', 'allowed-tools', `Permission grants are not transferred. ${target.label} will ask for approval as usual.`);
+  if (policy.allowedTools !== undefined && own) attributes['allowed-tools'] = [policy.allowedTools].flat().join(' ');
+  else if (policy.allowedTools !== undefined) lost('info', 'allowed-tools', `Permission grants are not transferred. ${target.label} will ask for approval as usual.`);
   for (const [key, field] of [['model', 'model'], ['effort', 'effort'], ['shell', 'shell'], ['icon', 'icon'], ['color', 'color']]) {
     if (policy[key] !== undefined && !keep(key, policy[key])) lost('info', field, `${target.label} has no equivalent setting.`);
   }
@@ -202,6 +240,19 @@ function translatePolicy(skill, target, { files, changes, diagnostics, notes }) 
   return { attributes: result, changed: !sameFields(result, skill.attributes) };
 }
 
+/** Settings with an effect that the target would silently ignore. */
+function ignoredSettings({ policy, files, attributes }, target) {
+  const sidecar = target.sidecar && files.find(f => f.path === target.sidecar.path);
+  const manual = target.fields.manualOnly || (sidecar && target.sidecar.isManualOnly(readSettings(sidecar)));
+  return [
+    !policy.modelInvocable && (!manual || target.partial?.manualOnly) && !String(attributes.description).startsWith(MANUAL_PREFIX) && 'manualOnly',
+    policy.paths.length && !target.fields.paths && 'paths',
+    policy.context === 'fork' && !target.fields.context && 'context',
+    policy.disallowedTools !== undefined && !target.fields.disallowedTools && 'disallowedTools',
+    policy.hooks !== undefined && !target.fields.hooks && 'hooks'
+  ].filter(Boolean);
+}
+
 function sameFields(a, b) {
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every(k => JSON.stringify(a[k]) === JSON.stringify(typeof b[k] === 'string' && k === 'description' ? b[k].trim() : b[k]));
@@ -209,15 +260,17 @@ function sameFields(a, b) {
 
 function writeSidecar(sidecar, files, changes, diagnostics) {
   const existing = files.find(f => f.path === sidecar.path);
-  let settings = null;
-  if (existing) {
-    try { settings = parse(existing.data.toString('utf8'), { maxAliasCount: 20 }); } catch { settings = undefined; }
-    if (settings !== null && (!isPlainObject(settings) || (settings.policy !== undefined && !isPlainObject(settings.policy)))) {
-      diagnostics.push(diagnostic('warning', 'sidecar-unreadable', `${sidecar.path} could not be read, so it was left as it is.`));
+  const settings = existing ? readSettings(existing) : {};
+  // A file where the settings folder has to go, or the same path in other letter case.
+  const parts = sidecar.path.split('/'), ancestors = parts.map((_, i) => parts.slice(0, i + 1).join('/'));
+  const blocked = !existing && files.some(f => ancestors.some(a => foldPath(f.path) === foldPath(a) || (foldPath(f.path).startsWith(foldPath(a) + '/') && !f.path.startsWith(a + '/'))));
+  if (blocked || existing) {
+    if (blocked || !isPlainObject(settings) || (settings.policy !== undefined && !isPlainObject(settings.policy))) {
+      diagnostics.push(diagnostic('warning', 'sidecar-unreadable', blocked ? `${sidecar.path} could not be added, because another file is in the way.` : `${sidecar.path} could not be read, so it was left as it is.`));
       return false;
     }
   }
-  if (settings?.policy?.allow_implicit_invocation === false) return true;
+  if (sidecar.isManualOnly(settings)) return true;
   const data = Buffer.from(sidecar.render(settings));
   const file = { path: sidecar.path, data, bytes: data.length, sha256: sha256(data), executable: false, origin: existing ? 'converted' : 'generated' };
   if (existing) files[files.indexOf(existing)] = file; else files.push(file);
@@ -252,10 +305,11 @@ function reportHostText(skill, target, diagnostics) {
 }
 
 function renderNotes(skill, target, notes) {
-  if (!notes.length) return '';
+  if (!notes.length && !skill.earlierNotes) return '';
   const from = skill.source.platform && skill.source.platform !== 'universal' ? ` from ${PLATFORMS[skill.source.platform].label}` : '';
   const to = target.id === 'universal' ? '' : ` for ${target.label}`;
   // "-->" in author text would end the block early on the next conversion.
   const lines = notes.map(n => '- ' + n.replaceAll('-->', '--\u203A'));
+  if (skill.earlierNotes) lines.push(...(lines.length ? [''] : []), 'Notes from an earlier conversion:', '', skill.earlierNotes);
   return `<!-- skillbridge:begin -->\n**Compatibility notes** (converted${from}${to})\n\n${lines.join('\n')}\n<!-- skillbridge:end -->\n\n`;
 }

@@ -56,4 +56,6 @@ On 2026-12-29 the compiler was run over the 1,579 `SKILL.md` files in the ten re
 - pstack's README lists 16 links between its skills in the rows that name them. SkillBridge found 15. It also found one that the table omits (`teach` uses `unslop`).
 - pstack's maintainers wrote 59 Codex policy files by hand. Starting from the original Cursor version, SkillBridge generated all 59.
 
+- Of 14,157 converted `SKILL.md` files, 424 had edits outside the notes and frontmatter. Every edit was a recorded tool rename.
+
 These are checks of static analysis, not of behaviour.

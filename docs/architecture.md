@@ -32,13 +32,13 @@ A capability (`ask-user`, `delegate`, `shell`) is the meeting point between plat
 
 ## Rules the emitter follows
 
-1. **Same platform, or nothing to change: copy byte for byte.**
+1. **Copy byte for byte** when nothing has to change. That includes a skill for its own platform, unless it uses settings that the platform ignores.
 2. **Rename a tool only when it is safe**: the target documents a name, the reference is a plain mention, and the sentence is not about a named host. Otherwise leave the text and add a note.
 3. **Keep a setting natively if the target has it. Otherwise turn it into an instruction. Always report it.**
 4. **Never transfer a permission grant to another host.** Restrictions are carried over as instructions.
 5. **Validate every output before returning it.** An invalid result is an internal error, never a file.
 
-Notes sit between `skillbridge:begin` and `skillbridge:end` comments, so a second conversion replaces them.
+Notes sit between `skillbridge:begin` and `skillbridge:end` comments, and a second conversion keeps them, with a warning: a restriction may exist only there.
 
 ## Diagnostics
 

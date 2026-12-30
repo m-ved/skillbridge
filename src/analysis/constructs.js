@@ -9,13 +9,16 @@ const alternatives = tokens => tokens.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, 
 /**
  * Tool references in a Markdown text.
  *
+ * `certain` is false for a common word that the text does not call a tool:
+ * `Edit` may just as well be the label of a button.
+ *
  * `kind` says what can be done about a reference:
  *   'name'  a plain mention in prose, which can be swapped for another name
  *   'code'  inside a code block or a longer code span, which is left as written
  *   'call'  written with arguments; they belong to the host too, so changing the
  *           name alone would produce a call that cannot work
  *
- * @returns {{ token: string, capability: string, platform: string, kind: 'name'|'code'|'call', start: number, end: number, line: number, qualified: boolean }[]}
+ * @returns {{ token: string, capability: string, platform: string, kind: 'name'|'code'|'call', start: number, end: number, line: number, qualified: boolean, certain: boolean }[]}
  */
 export function findTools(text, platformIds, firstLine = 1) {
   const found = [];
@@ -37,9 +40,11 @@ export function findTools(text, platformIds, firstLine = 1) {
     let offset = 0;
     for (const seg of segments) {
       const add = (token, kind, from, length) => {
+        const end = offset + from + length;
         const line = lineOf(offset + from);
         found.push({
-          token, capability: tokens.get(token), platform: id, kind, start: offset + from, end: offset + from + length, line,
+          token, capability: tokens.get(token), platform: id, kind, start: offset + from, end, line,
+          certain: !isAmbiguous(token) || /^ tool\b/.test(text.slice(end, end + 6)),
           // "In Claude Code, use X" is about that host. Rewriting it would make it false.
           qualified: mentionsHost(line)
         });
@@ -82,13 +87,14 @@ const SUBSTITUTIONS = [
 /** Claude Code placeholders and load-time commands. Other hosts pass these through as literal text. */
 export function findSubstitutions(text, { firstLine = 1, argumentNames = [], takesArguments = false } = {}) {
   const found = [];
+  const named = argumentNames.length ? new RegExp(`(?<!\\\\)\\$(?:${argumentNames.join('|')})\\b`, 'g') : null;
   let hasArguments = takesArguments || argumentNames.length > 0;
   const lineOf = lineIndex(text, firstLine), segments = withOffsets(segment(text, firstLine));
   for (const seg of segments) {
     if (seg.kind === 'comment') continue;
     const add = (kind, match) => found.push({ kind, token: match[0].trim(), line: lineOf(seg.offset + match.index) });
     for (const [kind, pattern] of SUBSTITUTIONS) for (const m of seg.text.matchAll(pattern)) add(kind, m);
-    for (const name of argumentNames) for (const m of seg.text.matchAll(new RegExp(`(?<!\\\\)\\$${name}\\b`, 'g'))) add('arguments', m);
+    if (named) for (const m of seg.text.matchAll(named)) add('arguments', m);
     if (seg.kind === 'fence' && /^[ \t]*```!/.test(seg.text)) add('command', seg.text.match(/^[ \t]*```!/));
   }
   // A code span preceded by "!" at the start of a line or after a space.

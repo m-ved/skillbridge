@@ -4,6 +4,7 @@ import { isMap, isScalar, parseDocument, stringify } from 'yaml';
 /** The only frontmatter fields the Agent Skills specification defines. */
 export const SPEC_FIELDS = Object.freeze(['name', 'description', 'license', 'compatibility', 'metadata', 'allowed-tools']);
 export const LIMITS = Object.freeze({ name: 64, description: 1024, compatibility: 500 });
+const MAX_FRONTMATTER = 64 * 1024;
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const FRONTMATTER = /^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/;
@@ -22,17 +23,23 @@ export function parseSkill(text) {
   const clean = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const match = clean.match(FRONTMATTER);
   if (!match) throw new Error('SKILL.md must begin with YAML frontmatter delimited by ---');
+  if (match[1].length > MAX_FRONTMATTER) throw new Error(`Frontmatter is larger than ${MAX_FRONTMATTER / 1024} KiB`);
   const document = parseDocument(match[1], { strict: true, uniqueKeys: true });
   const problems = [...document.errors, ...document.warnings];
   if (problems.length) throw new Error('Invalid YAML frontmatter: ' + problems.map(e => e.message.split('\n')[0]).join('; '));
   const parsed = document.toJS({ maxAliasCount: 20 });
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Skill frontmatter must be a YAML mapping');
+  if (isCyclic(parsed)) throw new Error('YAML frontmatter refers to itself');
   return {
     attributes: Object.assign(Object.create(null), parsed),
     literals: isMap(document.contents) ? literalScalars(document.contents) : new Map(),
     body: clean.slice(match[0].length),
     bodyLine: match[0].split('\n').length
   };
+}
+
+function isCyclic(value) {
+  try { JSON.stringify(value); return false; } catch { return true; }
 }
 
 function literalScalars(map) {
@@ -75,6 +82,6 @@ export function slugify(value) {
 }
 
 export function printSkill(attributes, body) {
-  const content = body.replace(/^\n+/, '').replace(/\s*$/, '');
+  const content = body.replace(/^\n+/, '').trimEnd();
   return '---\n' + stringify(attributes, { lineWidth: 0 }) + '---\n' + (content ? '\n' + content + '\n' : '');
 }

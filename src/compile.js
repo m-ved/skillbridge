@@ -44,9 +44,11 @@ export async function convert(input, { source = 'auto', targets = ['universal'],
     const included = new Set(skills.map(s => s.name));
     const outputs = [], described = [];
     for (const skill of skills) {
-      const results = chosen.map(target => emit(skill, target, { included }));
-      outputs.push(...results);
-      described.push(describe(skill, results));
+      try {
+        const results = chosen.map(target => emit(skill, target, { included }));
+        described.push(redact(describe(skill, results)));
+        outputs.push(...results);
+      } catch (error) { failures.push({ path: path.posix.join(skill.dir, 'SKILL.md'), error: error.message }); }
     }
     const statuses = described.flatMap(s => s.outputs.map(o => o.status));
     return {
@@ -74,7 +76,7 @@ function describe(skill, results) {
     license: { id: skill.license.id, source: skill.license.source, restricted: skill.license.restricted },
     requires: [...new Set(skill.tools.map(t => t.capability))].sort(),
     dependsOn: [...new Set(skill.dependencies.map(d => d.name))].sort(),
-    frontmatter: redact(skill.attributes),
+    frontmatter: skill.attributes,
     diagnostics: skill.diagnostics,
     sourceFiles: skill.files.map(({ path, sha256, bytes, executable }) => ({ path, sha256, bytes, executable })),
     outputs: results.map(r => ({

@@ -27,7 +27,7 @@ export default {
 | `fields` | Policy setting to frontmatter field. Keys are those of `Policy` in `src/ir.js`; `manualOnly` and `userInvocable` are the two inverted ones. |
 | `partial` | Settings that only some versions honour, with the reason. Guard text is added as well. |
 | `hideFromUserField` | A field that hides a skill from the user's command list when true. |
-| `sidecar` | A settings file outside `SKILL.md`, and which settings it handles. See `codex.js`. |
+| `sidecar` | A settings file outside `SKILL.md`: which settings it handles, how to read them, and how to write them. See `codex.js`. |
 | `substitutions` | `true` if the platform fills in Claude Code placeholders itself. |
 | `signals` | Evidence that a skill was written for this platform. Each entry must be distinctive on its own. |
 
