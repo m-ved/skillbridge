@@ -1,8 +1,11 @@
 name: CI
+# Branches are tested through their pull request, which avoids running everything
+# twice. A branch without one can be tested by hand under Actions > CI.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -32,3 +35,12 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run check
       - run: npm test
+      - name: Install the package and use it
+        shell: bash
+        run: |
+          package="$PWD/$(npm pack --silent)"
+          app="$(mktemp -d)" && cd "$app"
+          npm init -y > /dev/null
+          npm install --ignore-scripts --no-audit --no-fund "$package"
+          npx --no-install skillbridge convert node_modules/skillbridge-cli/examples/claude-code/release-kit --targets codex
+          test -f skillbridge-out/codex/ship-release/agents/openai.yaml
