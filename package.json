@@ -2,7 +2,26 @@
   "name": "skillbridge-cli",
   "version": "0.2.0",
   "private": true,
-  "description": "Compile platform-specific agent skills into portable Agent Skills, with explicit compatibility reports.",
+  "description": "Convert agent skills between Claude Code, Codex, Cursor, OpenCode, Antigravity, Gemini CLI, GitHub Copilot and Pi, and see what changes on the way.",
+  "keywords": [
+    "agent-skills",
+    "skill-md",
+    "claude-code",
+    "codex",
+    "cursor",
+    "opencode",
+    "gemini-cli",
+    "github-copilot",
+    "antigravity",
+    "portability",
+    "cli"
+  ],
+  "homepage": "https://github.com/m-ved/skillbridge#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/m-ved/skillbridge.git"
+  },
+  "bugs": "https://github.com/m-ved/skillbridge/issues",
   "type": "module",
   "bin": {
     "skillbridge": "src/cli.js"

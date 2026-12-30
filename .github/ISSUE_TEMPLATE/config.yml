@@ -1,1 +1,5 @@
 blank_issues_enabled: true
+contact_links:
+  - name: Security problem in SkillBridge
+    url: https://github.com/m-ved/skillbridge/security/advisories/new
+    about: Please report it privately and not as an issue.

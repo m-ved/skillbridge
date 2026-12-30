@@ -11,7 +11,7 @@ A skill is untrusted input twice: its files are read by SkillBridge, and its ins
 - It refuses symlinks, special files, paths that leave the skill or are unsafe on some systems, names that collide on macOS and Windows, and skills over 50 MiB, 1,000 files, or 1 MiB of `SKILL.md`.
 - It parses YAML strictly and limits alias expansion.
 - It writes only to a new folder that you choose, and never installs or overwrites. The library function `writeExport` enforces this for any input, not only for the output of `convert`.
-- It disarms text that Claude Code or OpenCode would run while loading a skill, without changing what it says. OpenCode does this without asking, and even with some ordinary prose; see [docs/compatibility.md](docs/compatibility.md). A skill that stays on its own platform is not changed.
+- It disarms text that Claude Code or OpenCode would run while loading a skill, without changing what it says. OpenCode documents that it does this outside its permission flow. It can also hit ordinary prose; see [docs/compatibility.md](docs/compatibility.md). A skill that stays on its own platform is not changed.
 - It never transfers permission grants to another agent, and reports every restriction or hook that a target will not enforce.
 - It leaves out files that usually hold credentials, and masks recognised tokens in the report.
 - It neutralises control characters before printing.
@@ -28,4 +28,6 @@ Reports contain the skill's frontmatter, file names and findings. Review a repor
 
 ## Reporting a vulnerability
 
-Use **Report a vulnerability** on the Security tab of the GitHub repository. Please do not open a public issue. Useful reports include a minimal skill that shows the problem. Fixes go into the latest version only.
+Use **Report a vulnerability** on the Security tab of the GitHub repository. Please do not open a public issue. Useful reports include a minimal skill that shows the problem. Fixes go into the latest version only. This is a small volunteer project without a bounty.
+
+A weakness in one of the supported agents should go to that project, by its own rules. Some of them do not accept reports written by a language model.

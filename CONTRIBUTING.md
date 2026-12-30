@@ -1,16 +1,30 @@
 # Contributing
 
+Thank you for helping. Questions and half-finished ideas are welcome as [issues](https://github.com/m-ved/skillbridge/issues/new/choose); [ROADMAP.md](ROADMAP.md) lists good places to start.
+
+## Set up
+
+You need Node.js 20 or later and Git.
+
 ```bash
+git clone https://github.com/m-ved/skillbridge.git
+cd skillbridge
 npm ci
 npm run check   # syntax
 npm test        # well under a minute
 ```
 
-Good first contributions:
+You do not need any agent installed for this. `src/ir.js` and `src/emit.js` are the heart of the program, and [docs/architecture.md](docs/architecture.md) is a short map.
+
+## Good first contributions
 
 - **Correct a platform file** when a product renames a tool or adds a setting. See [docs/adapters.md](docs/adapters.md).
 - **Report a skill that converts badly**, with a link or a minimal copy, and what you expected.
 - **Run `npm run verify:hosts`** on another system or agent version, or add an agent. It is free, and on macOS the system keeps the agents away from the internet, your files and your accounts.
+
+## Pull requests
+
+Small ones get merged faster. CI runs on Linux, macOS and Windows. Help from a coding agent is fine if you have read and understood every line, because you will be asked about them.
 
 ## Expectations
 
