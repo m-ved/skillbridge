@@ -357,7 +357,7 @@ function findings(skill, output) {
   };
   const group = (title, makers, name = '') => makers.length > 0 && h('section', { class: `group ${name}` }, h('h3', {}, title), rows(makers));
   const rest = minor.splice(3), smaller = rest.length > 0 && h('details', { ontoggle: event => { const box = event.currentTarget; if (box.open && !box.querySelector('ul')) box.append(rows(rest)); } }, h('summary', {}, `Show ${count(rest.length, 'smaller detail')}`));
-  // What needs a decision stands above the comparison, over its whole width. The rest is beside it.
+  // What needs a decision stands above the comparison, over its whole width. The rest is beside or below it.
   const attention = group('Needs your review', of('warning').map(d => () => item('warn', 'alert', d)), 'attention'), others = [group('Kept and adapted', kept), group('Good to know', minor), smaller].filter(Boolean);
   return { attention, others: others.length || attention ? others : [h('p', { class: 'muted' }, 'Nothing has to change. The skill is copied as it is.')] };
 }
@@ -370,7 +370,7 @@ async function showDetail() {
     h('div', { class: 'section-head' },
       h('div', {}, h('h2', { tabindex: -1 }, skill.name), h('p', { class: 'facts' }, h('span', {}, platform === 'universal' ? 'Cross-agent skill' : `Written for ${platform ? label(platform) : 'several agents'}`), h('span', {}, skill.license.id ? `License ${clip(String(skill.license.id), 60)}` : 'No license found'), h('span', {}, 'Goes into ', h('code', {}, `${PLATFORMS[state.target].skillDirs.project}/${skill.name}`)), skill.license.restricted && h('span', { class: 'dot warn' }, icon('alert'), 'License may not allow sharing'))),
       h('div', { class: 'side' }, h('div', { class: 'scroll-x' }, tabs), report.skills.length > 3 && button('Back to all skills', null, () => state.toTable(), { class: 'link' }))),
-    ...[attention, h('div', { class: `detail-body${others.length ? ' beside' : ''}` }, others.length > 0 && h('div', { class: 'findings' }, others), files)].filter(Boolean));
+    ...[attention, h('div', { class: `detail-body${others.length ? ' beside' : ''}` }, files, others.length > 0 && h('div', { class: 'findings' }, others))].filter(Boolean));
   await compare(files);
 }
 

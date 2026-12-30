@@ -2,6 +2,14 @@
 
 Newest first. Add an entry when a choice would otherwise look arbitrary to the next maintainer.
 
+## 19. The playground looks like a tool, and colour has a meaning
+
+The first design opened with a large heading, a diagram and rounded cards in teal. It looked like a page about a product, and the result began below the fold.
+
+Now the page is one panel, from the repository to the comparison. The tool itself is black, white and grey. Green is ready or added, amber needs a review, red is removed or failed, and nothing else has those colours. The mark, the open tab and progress have the paint of a bridge. What is ready stays quiet in the table, so that the exception is seen, and what needs a review stands above the comparison, over its whole width.
+
+There are no fonts, pictures or libraries to load, because the security policy allows none.
+
 ## 18. The playground runs the compiler in the browser, and changes only its imports
 
 On a server, every repository that a stranger names would be processed on our machine, and `convert()` would read a local folder if the name of one was typed. In a browser there is nothing to read, to overload or to pay for.

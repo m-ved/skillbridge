@@ -8,6 +8,10 @@ This project follows [Semantic Versioning](https://semver.org). Before 1.0, mino
 
 - The [playground](https://m-ved.github.io/skillbridge/): a web page around the same compiler. `npm run playground` runs it on your own computer. It shows reports and differences for public repositories and makes a ZIP. It is not part of the package.
 
+### Changed
+
+- The playground has a new design: one panel instead of cards, a ruled table of skills and platforms, and what needs a review directly above the comparison. It does the same as before.
+
 ## 0.2.0 (2026-12-30, pre-release)
 
 ### Added
