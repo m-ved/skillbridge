@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src https://api.github.com https://raw.githubusercontent.com; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types skillbridge-worker">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="See what changes when an agent skill moves from one coding agent to another. Runs in your browser.">
+<title>SkillBridge Playground</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F766E'/%3E%3Cpath d='M6 21c4-9 16-9 20 0M6 21h20M12 16v5M20 16v5' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<a class="skip" href="#results">Skip to the result</a>
+<header class="top shell">
+  <a class="brand" href="https://github.com/m-ved/skillbridge">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M6 21c4-9 16-9 20 0M6 21h20M12 16v5M20 16v5"/></svg>
+    <span>SkillBridge</span><span class="tag">Playground</span>
+  </a>
+  <nav aria-label="Page">
+    <a href="#how">How it works</a>
+    <a href="https://github.com/m-ved/skillbridge">GitHub</a>
+    <div id="theme" class="segmented icons" role="group" aria-label="Colours"></div>
+  </nav>
+</header>
+
+<main>
+  <section class="hero shell">
+    <div>
+      <h1>Move a skill to another coding agent. <span>Keep its rules.</span></h1>
+      <p>A skill written for Claude Code can silently lose its safety settings somewhere else. Paste a repository and see exactly what would change.</p>
+    </div>
+    <figure aria-label="An example of a rule that gets lost">
+      <div class="scene from"><b>Claude Code</b><code>disable-model-invocation: true</code><span>Runs only when you ask</span></div>
+      <div class="ways">
+        <div class="scene lost"><b>Copied to Codex</b><code>disable-model-invocation: true</code><span>Codex ignores this line</span></div>
+        <div class="scene kept"><b>Converted for Codex</b><code>allow_implicit_invocation: false</code><span>Hidden until you ask</span></div>
+      </div>
+    </figure>
+  </section>
+
+  <section class="shell" aria-label="What to check">
+    <form id="form" class="card form" novalidate>
+      <label class="label" for="source">Public GitHub repository</label>
+      <div class="entry">
+        <input id="source" name="source" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="owner/repo, or a GitHub link to a folder" aria-describedby="source-hint source-error">
+        <button id="go" class="primary" type="submit"></button>
+      </div>
+      <p id="source-error" class="field-error" aria-live="polite"></p>
+      <div class="examples"><span id="source-hint">Try</span><div id="examples"></div></div>
+      <fieldset>
+        <legend class="label">Convert for</legend>
+        <div id="targets" class="chips"></div>
+        <p id="targets-error" class="field-error" aria-live="polite"></p>
+      </fieldset>
+    </form>
+  </section>
+
+  <p id="status" class="sr-only" aria-live="polite" aria-atomic="true"></p>
+  <div id="results" class="shell" tabindex="-1"></div>
+
+  <section id="how" class="shell how">
+    <h2>How it works</h2>
+    <ol>
+      <li><h3>Your browser reads the repository</h3><p>Directly from GitHub, at one exact commit. There is no server of ours in between, no account and no tracking.</p></li>
+      <li><h3>The SkillBridge compiler checks it</h3><p>The same code as the command line, with the same results. It never runs anything from the repository.</p></li>
+      <li><h3>You decide</h3><p>Read what changes, and what would be lost. Then download the converted skills, or run the command yourself.</p></li>
+    </ol>
+  </section>
+</main>
+
+<footer class="shell">
+  <p>Free and open source, MIT license. Experimental. How well models follow a converted skill has not been measured yet.</p>
+  <p><a href="https://github.com/m-ved/skillbridge/issues">Report a problem</a></p>
+</footer>
+<noscript><p class="shell">This page needs JavaScript, because everything happens in your browser. The <a href="https://github.com/m-ved/skillbridge">command line</a> does the same.</p></noscript>
+</body>
+</html>

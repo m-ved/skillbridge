@@ -1,0 +1,89 @@
+// The compiler runs here, apart from the page, so that the page stays usable and
+// can end it at any time. It gets repositories, and never runs anything in them.
+import '../compiler/browser/buffer.js';
+import { convert } from '../compiler/compile.js';
+import { unifiedDiff } from '../compiler/diff.js';
+import { sortEntries } from '../compiler/sources/local.js';
+import { parseGitHubSource } from '../compiler/sources/github.js';
+import example from './example.js';
+import { openRepository } from './github.js';
+import { LIMITS, Problem } from './limits.js';
+import { exportFiles, zip } from './zip.js';
+
+let tree = null, result = null;
+
+/** The example that comes with the page, as if it were a local folder. */
+function openExample() {
+  const files = new Map(example.map(f => [f.path, Buffer.from(f.text)]));
+  return {
+    provenance: { type: 'local' }, root: '', hostPath: '/release-kit', skipped: [],
+    entries: sortEntries(new Map(example.map(f => [f.path, { path: f.path, type: 'file', bytes: files.get(f.path).length, executable: f.executable }]))),
+    read: async path => files.get(path), async close() {}
+  };
+}
+
+async function convertFor(targets) {
+  try { result = await convert('', { targets, git: { tree } }); } catch (error) {
+    if (/more than once/.test(error.message)) throw new Problem('duplicates', error.message);
+    throw error;
+  }
+  if (tree.failure) throw tree.failure;
+  let files = 0, bytes = 0;
+  for (const output of result.outputs) for (const file of output.files) { files++; bytes += file.data.length; }
+  return { report: result.report, size: { files, bytes, tooLarge: files > LIMITS.outputFiles || bytes > LIMITS.outputBytes } };
+}
+
+const tasks = {
+  async open({ source, targets }, onProgress) {
+    if (source === null) tree = openExample();
+    else {
+      let parsed;
+      try { parsed = parseGitHubSource(source); } catch (error) { throw new Problem('input', error.message); }
+      if (!parsed) throw new Problem('input', 'This is not a GitHub repository.');
+      tree = await openRepository(parsed, { onProgress });
+    }
+    onProgress({ stage: 'converting' });
+    return convertFor(targets);
+  },
+  convert: ({ targets }) => convertFor(targets),
+
+  /** What differs between a skill and one version of it, as rows that the page can show. */
+  async compare({ skill, target, whole }) {
+    const output = result.outputs.find(o => o.name === skill && o.target === target), described = result.report.skills.find(s => s.name === skill);
+    const dir = described.path === '.' ? '' : described.path + '/', files = [];
+    for (const { path, data, origin } of output.files) {
+      if (origin === 'copied') { files.push({ path, origin, bytes: data.length }); continue; }
+      const before = origin === 'generated' ? '' : path === 'SKILL.md' ? output.original : (await tree.read(dir + path)).toString('utf8');
+      files.push({ path, origin, bytes: data.length, ...rows(unifiedDiff(before, data.toString('utf8'), 'a', 'b', whole ? Infinity : 3)) });
+    }
+    return files;
+  },
+  async zip({ skill, target }) {
+    const outputs = result.outputs.filter(o => (!skill || o.name === skill) && (!target || o.target === target));
+    return (await zip(exportFiles(outputs, skill ? null : result.report))).buffer;
+  }
+};
+
+/** A unified diff with line numbers for both sides, and with limits, because lines and files can have any length. */
+function rows(diff) {
+  const list = [];
+  let before = 0, after = 0, left = 0;
+  for (const line of diff.split('\n').slice(2, -1)) {
+    const hunk = /^@@ -(\d+),(\d+) \+(\d+),(\d+) @@$/.exec(line);
+    if (hunk && left <= 0) { before = Number(hunk[1]) || 1; after = Number(hunk[3]) || 1; left = Number(hunk[2]) + Number(hunk[4]); list.push({ sign: '@', before, after }); continue; }
+    const sign = line[0], text = line.length > LIMITS.rowLength ? `${line.slice(1, LIMITS.rowLength)}… (${line.length.toLocaleString('en')} characters)` : line.slice(1);
+    left -= sign === ' ' ? 2 : 1;
+    list.push({ sign, text, before: sign === '+' ? null : before++, after: sign === '-' ? null : after++ });
+  }
+  return { rows: list.slice(0, LIMITS.rows), hidden: Math.max(0, list.length - LIMITS.rows) };
+}
+
+onmessage = async ({ data: { id, task, input } }) => {
+  try {
+    const value = await tasks[task](input, progress => postMessage({ id, progress }));
+    postMessage({ id, value }, value instanceof ArrayBuffer ? [value] : []);
+  } catch (error) {
+    postMessage({ id, problem: { code: error instanceof Problem ? error.code : 'compiler', message: String(error?.message ?? error), data: error?.data ?? {} } });
+  }
+};
+postMessage({ ready: true });

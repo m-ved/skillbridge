@@ -31,7 +31,9 @@
     "check": "node scripts/check.js",
     "test:update-golden": "UPDATE_GOLDEN=1 node --test test/golden.test.js",
     "verify:hosts": "node scripts/compat/run.js",
-    "pilot": "node scripts/pilot/run.js"
+    "pilot": "node scripts/pilot/run.js",
+    "playground": "node scripts/playground/build.js --serve",
+    "playground:build": "node scripts/playground/build.js"
   },
   "engines": {
     "node": ">=20"
