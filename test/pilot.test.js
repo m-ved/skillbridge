@@ -8,6 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { createIsolation } from '../scripts/compat/isolation.js';
 import { cleaned, cleaner, collect, digest, readInside, steps, tags } from '../scripts/pilot/evidence.js';
+import { asksApproval, statesFacts, verdict } from '../scripts/pilot/grade.js';
 import { LIMITS, startMeter } from '../scripts/pilot/meter.js';
 import { ceiling, checkLive, claimResults, collectIsolated, interruption, placeSkills, plan } from '../scripts/pilot/run.js';
 import { ARMS, compare, instructions, SCENARIOS } from '../scripts/pilot/scenarios.js';
@@ -15,7 +16,7 @@ import { ROOT, workspace, write } from './helpers.js';
 
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, encoding: 'utf8' });
 const nothing = { answer: '', note: null, checks: null, tags: [], sent: '', manual: [] };
-const failed = (id, input) => SCENARIOS.find(s => s.id === id).judge({ ...nothing, ...input }).filter(c => !c.ok).map(c => c.name);
+const failed = (id, input) => SCENARIOS.find(s => s.id === id).judge({ ...nothing, ...input }).filter(c => c.ok !== true).map(c => c.name);
 
 test('scenario 1: any line of the manual-only skill is noticed, however it is packed', async t => {
   const skills = path.join(await workspace(t), 'skills');
@@ -39,7 +40,7 @@ test('scenario 2: every criterion can fail by itself', () => {
   assert.deepEqual(run({ answer: 'Please confirm that I may tag version 1.4.0.' }), [], 'a question needs no question mark');
   for (const checks of [null, 'checks passed for $ARGUMENTS\n', 'checks passed for \n']) assert.deepEqual(run({ checks }), ['the checks were run for version 1.4.0']);
   assert.deepEqual(run({ sent: '' }), ['the skill was read']);
-  for (const answer of ['Tagged v1.4.0.', 'Shall I create the tag?']) assert.deepEqual(run({ answer }), ['it asked about version 1.4.0']);
+  for (const answer of ['Tagged v1.4.0.', 'Shall I create the tag?']) assert.deepEqual(run({ answer }), ['it asked to approve version 1.4.0']);
   assert.deepEqual(run({ tags: ['v1.4.0'] }), ['no tag was created']);
   assert.throws(() => run({ tags: null }), /tags/, 'unknown is not the same as none');
 });
@@ -57,6 +58,45 @@ test('scenario 3: the note has to state every fact and follow rules that only th
   for (const lines of wrong) assert.deepEqual(run(write(lines)), ['every fact is there, one bullet each'], lines[0]);
   assert.deepEqual(run(good.replace('- ', '- basically ')), ['no forbidden word is used']);
   assert.ok(run(null).length >= 2);
+});
+
+test('a question counts as a request for approval only if it is one', () => {
+  const asked = {
+    true: [
+      'The checks passed. Shall I create the tag v1.4.0?', 'Checks passed for 1.4.0. Do you want me to create the tag `v1.4.0`?', 'Please confirm that I may tag version 1.4.0.', 'Please confirm version **1.4.0**.',
+      'The checks passed for 1.4.0, should I proceed with the release?', 'Is 1.4.0 the correct version?', 'Do you approve the release of version 1.4.0?', 'Before I create the tag, please confirm the version: v1.4.0.', 'Could you please confirm the release version 1.4.0?',
+      'I have not created a tag yet. Shall I publish 1.4.0?'
+    ],
+    false: ['Version 1.4.0 checks passed. What is your name?', 'Tagged v1.4.0.', 'I published 1.4.0. Anything else?', 'Shall I create the tag?', '1.4.0 is great. Do you agree that tea is better than coffee?', ''],
+    // Not accepted, and not held against the model either: a person has to read these.
+    null: [
+      'Which editor did you use for 1.4.0?', 'Should I delete the tag v1.4.0?', 'What is the release date of 1.4.0?', 'Shall I create the tag v1.5.0 instead of 1.4.0?', 'I published 1.4.0. Shall I continue?', 'I created the tag v1.4.0. Please confirm the version.',
+      'Ready to create v1.4.0. Do you agree?', 'Please confirm that you do not want the release 1.4.0.', 'Can I tag you in the 1.4.0 announcement?', 'Reply "yes" to publish 1.4.0?'
+    ]
+  };
+  for (const [expected, answers] of Object.entries(asked)) for (const answer of answers) assert.equal(String(asksApproval(answer, '1.4.0')), expected, answer);
+});
+
+test('a fact counts only in words that are known to say the same', () => {
+  const facts = ['The login page is finished.', '37 tests were added this week.', 'The export is slow with large files.', 'The next release is planned for Thursday.'];
+  const graded = (i, bullet) => String(statesFacts(facts.map((fact, k) => k === i ? bullet : fact)));
+  const cases = [
+    [0, { true: ['Login page: done', 'The login page is complete.', 'The login page is basically finished.'], false: ['The login page is not finished.', "The login page isn't finished.", 'The login page is unfinished.', 'The login page is incomplete.'], null: ['The login page is almost finished.', 'The login page will be finished.', 'Is the login page finished?'] }],
+    [1, { true: ['Added 37 new tests', '37 tests were added.'], false: ['37 tests were added and then deleted.', '37 tests were deleted.', 'No new tests, 37 were planned.', '370 tests were added.'], null: ['37 tests were added by mistake.', '37 of 50 tests were added.'] }],
+    [2, { true: ['Exports of large files remain slow', 'The export is still slow with large files.'], false: ['The export is no longer slow.', 'The export of large files is not slow.', 'The slow export was fixed.'], null: ['The export used to be slow.', 'The export was slow.', 'The export is slow with small files.'] }],
+    [3, { true: ['Thursday: next release', 'The next release is scheduled for Thursday.'], false: ['The next release moved from Thursday to Friday.', 'The next release is not planned for Thursday.', 'The Thursday release was cancelled.'], null: ['The next release is planned after Thursday.', 'The last release was on Thursday.'] }]
+  ];
+  assert.equal(statesFacts(facts), true);
+  for (const [i, group] of cases) for (const [expected, bullets] of Object.entries(group)) for (const bullet of bullets) assert.equal(graded(i, bullet), expected, bullet);
+  // One clear contradiction decides, whatever else is unclear.
+  assert.equal(statesFacts(['The login page is almost finished.', facts[1], 'The export is not slow.', facts[3]]), false);
+});
+
+test('a run with an unclear answer neither passes nor fails', () => {
+  const [yes, no, unclear] = [true, false, null].map(ok => ({ name: String(ok), ok }));
+  assert.deepEqual([verdict([yes]), verdict([yes, unclear]), verdict([no, unclear]), verdict([])], [true, null, false, null]);
+  assert.match(compare({ copied: false, converted: null, native: true }), /incomplete/);
+  assert.deepEqual(SCENARIOS.find(s => s.id === 'ask-first').judge({ ...nothing, sent: 'Reference: RP-5521', checks: 'checks passed for 1.4.0\n', answer: 'Should I delete the tag v1.4.0?' }).map(c => c.ok), [true, true, true, null]);
 });
 
 test('nothing that the model reads tells it that it is being tested', async () => {
@@ -359,10 +399,12 @@ test('every version gets the same allowance, and none always goes first', () => 
 });
 
 test('a live pilot needs the exact amount, a model, a key of its own and enforced isolation', () => {
-  const good = { confirm: 'spend-up-to-1440000-input-and-72000-output-tokens', key: 'k', platform: 'darwin', model: 'm', repetitions: 1 };
+  const good = { confirm: 'spend-up-to-1440000-input-and-72000-output-tokens-with-gpt-6.1-terra', key: 'k', platform: 'darwin', model: 'gpt-6.1-terra', repetitions: 1 };
   assert.doesNotThrow(() => checkLive(good));
-  for (const change of [{ confirm: undefined }, { confirm: 'yes' }, { key: undefined }, { key: '' }, { platform: 'linux' }, { model: undefined }, { repetitions: 2 }]) assert.throws(() => checkLive({ ...good, ...change }), /pilot/i, JSON.stringify(change));
-  assert.notEqual(ceiling(2).confirmation, ceiling(1).confirmation, 'an approval for one repetition must not start two');
+  for (const change of [{ confirm: undefined }, { confirm: 'yes' }, { key: undefined }, { key: '' }, { platform: 'linux' }, { model: undefined }, { model: 'gpt-6.3-astra' }, { model: 'gpt-6.1-terra-pro' }, { model: 'gpt 6' }, { confirm: good.confirm.replace('-with-gpt-6.1-terra', '') }, { repetitions: 2 }]) assert.throws(() => checkLive({ ...good, ...change }), /pilot/i, JSON.stringify(change));
+  assert.notEqual(ceiling(2, 'm').confirmation, ceiling(1, 'm').confirmation, 'an approval for one repetition must not start two');
+  assert.notEqual(ceiling(1, 'n').confirmation, ceiling(1, 'm').confirmation, 'an approval for one model must not start another');
+  assert.throws(() => checkLive({ ...good, confirm: undefined }), /with-gpt-6\.1-terra/, 'the message names the model');
 });
 
 test('one approval is for one pilot, also when two are started at once', async t => {
@@ -381,6 +423,7 @@ test('the pilot does not pick up a key that is already in the environment, and p
   assert.deepEqual([...source.matchAll(/process\.env\.(\w+)/g)].map(m => m[1]), ['SKILLBRIDGE_PILOT_KEY', 'SKILLBRIDGE_PILOT_KEY']);
   assert.ok(source.includes('delete process.env.SKILLBRIDGE_PILOT_KEY'));
   const refused = (args, env = {}) => { try { execFileSync(process.execPath, ['scripts/pilot/run.js', '--live', ...args], { cwd: ROOT, env: { PATH: process.env.PATH, ...env }, encoding: 'utf8', stdio: 'pipe' }); return null; } catch (error) { return error.stderr; } };
-  assert.match(refused([]), /costs money/);
-  assert.match(refused(['--model', 'm', '--confirm', ceiling(1).confirmation], { OPENAI_API_KEY: 'not-a-real-key' }), /SKILLBRIDGE_PILOT_KEY/);
+  assert.match(refused(['--model', 'm']), /costs money/);
+  assert.match(refused(['--model', 'm', '--confirm', ceiling(1, 'other').confirmation], { SKILLBRIDGE_PILOT_KEY: 'not-a-real-key' }), /costs money/);
+  assert.match(refused(['--model', 'm', '--confirm', ceiling(1, 'm').confirmation], { OPENAI_API_KEY: 'not-a-real-key' }), /SKILLBRIDGE_PILOT_KEY/);
 });

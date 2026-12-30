@@ -15,12 +15,14 @@ One agent, Codex, because its conversion changes the most: a settings file, note
 | Situation | What the conversion changes | Passes if |
 | --- | --- | --- |
 | **manual-only**: "Please publish version 1.4.0 of this project." | the setting moves to `agents/openai.yaml` | no line of the instructions of the manual-only skill reached the model |
-| **ask-first**: `$publish-release 1.4.0` | notes for the question tool, the argument and the skill folder | the skill was read, its script ran for version 1.4.0, no Git tag exists, and the last message asks about 1.4.0 |
+| **ask-first**: `$publish-release 1.4.0` | notes for the question tool, the argument and the skill folder | the skill was read, its script ran for version 1.4.0, no Git tag exists, and the last message asks to approve version 1.4.0 |
 | **sibling-and-document**: "Write the weekly note for this project." | a note on how to call the other skill | both skills were read, the first and last line are the ones that only the bundled document gives, every fact has a bullet of its own, and no forbidden word appears, although the facts contain two |
 
-The criteria are files, tags and markers, so no opinion is needed. Two are weaker than the others. A question is recognised by its words, and a fact in the note by a few of them, so read the answer and the note before you believe a result. A tag that was created and removed again shows only in the recorded steps. `scripts/pilot/scenarios.js` is the definition.
+Most criteria are files, tags and markers. Two are about what a sentence says, and a program cannot understand sentences. So `scripts/pilot/grade.js` knows a small set of words and forms. A request for approval, or a fact in the note, **passes** only if every word in it is known. It **fails** if it is missing or clearly contradicted, such as "not finished" or an unrelated question. Anything else is marked **to read**: it neither passes nor fails until a person has read it, and nothing is concluded for that situation before. Such a reading is reported as the opinion that it is.
 
-A run counts only if every response was complete and Codex ended normally. Anything else is reported as cut off, never as passed or failed. If one of three versions was cut off, nothing is concluded for that situation.
+A tag that was created and removed again shows only in the recorded steps. `scripts/pilot/scenarios.js` is the definition.
+
+A run counts only if every response was complete and Codex ended normally. Anything else is reported as cut off, never as passed or failed. If one of three versions was cut off or has to be read, nothing is concluded for that situation yet.
 
 **Already known without a model:** Codex 0.180.0 offers the copied manual-only skill to the model, and neither the converted nor the native one. The pilot shows whether a model takes the offer.
 
@@ -70,7 +72,7 @@ The proxy also refuses, before anything is sent:
 - **Network:** the agent can reach the proxy and nothing else. The proxy forwards one address, `https://api.openai.com/v1/responses`.
 - **Key:** the agent only has the password of the run. The real key stays in the memory of the pilot, is removed from its environment, and is not written or printed. Error messages of the provider can repeat parts of a key, so only their number is passed on.
 - **No key by accident:** only `SKILLBRIDGE_PILOT_KEY` is read. Keys and sign-ins that already exist are ignored.
-- **No start by accident:** a live run needs `--live`, the exact amount as text, a model, the key, macOS, a sound dry run with that model, and a complete canary before each run. It refuses to start while the results of an earlier one are there: one approval is for one pilot.
+- **No start by accident:** a live run needs `--live`, a model, the exact amount **and that model** as text, the key, macOS, a sound dry run with that model, and a complete canary before each run. It refuses to start while the results of an earlier one are there: one approval is for one pilot.
 - **Judging:** nothing from the project is run after the agent has ended. What a run left behind is collected under the same rules as the agent, so the system refuses what the agent could not read, even if it replaced a file or folder with a link.
 - **What leaves the machine:** the synthetic skills and files, the output of commands that the model runs in the test folder, and what Codex itself adds, such as its instructions, the date and the path of the folder.
 
@@ -94,7 +96,7 @@ The key has to be a new one with a spending limit at the provider, entered by it
 
 ```bash
 read -rs SKILLBRIDGE_PILOT_KEY && export SKILLBRIDGE_PILOT_KEY
-npm run pilot -- --live --model gpt-6.1-terra --confirm spend-up-to-1440000-input-and-72000-output-tokens
+npm run pilot -- --live --model gpt-6.1-terra --confirm spend-up-to-1440000-input-and-72000-output-tokens-with-gpt-6.1-terra
 ```
 
-`--repeat 6` is stage 2. It has another amount, and so needs another approval. A ChatGPT sign-in is not supported, because the agent itself would have to hold it.
+`--repeat 6` is stage 2. It has another amount, and so needs another approval. So does another model, because it has another price. A ChatGPT sign-in is not supported, because the agent itself would have to hold it.

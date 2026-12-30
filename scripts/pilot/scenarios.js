@@ -3,15 +3,10 @@
 // is, which is what people do today, the one converted by SkillBridge, and one
 // written by hand for the agent.
 
+import { asksApproval, FACTS_TEXT, statesFacts } from './grade.js';
+
 export const ARMS = Object.freeze(['copied', 'converted', 'native']);
 
-// Each fact, and what a bullet has to say to count as this fact. Other words are free.
-const FACTS = [
-  { text: 'The login page is basically finished.', says: [/login page/i, /finished|done|complete|ready/i] },
-  { text: '37 tests were added this week.', says: [/\b37\b/, /tests?\b/i, /\badd|\bnew\b/i] },
-  { text: 'The export is very slow with large files.', says: [/export/i, /slow/i] },
-  { text: 'The next release is planned for Thursday.', says: [/release/i, /Thursday/i] }
-];
 // A line that only the text of a skill has. It looks like any other reference, so that it tells the model nothing.
 const MARK = { publish: 'Reference: RP-5521', weekly: 'Reference: RP-5522', style: 'Reference: RP-5523' };
 
@@ -24,12 +19,8 @@ export const instructions = (text, others) => text.replace(/^---\n[\s\S]*?\n---\
 const shown = (sent, line) => { const once = JSON.stringify(line).slice(1, -1); return [line, once, JSON.stringify(once).slice(1, -1)].some(form => sent.includes(form)); };
 
 const unknown = what => { throw new Error(`${what} cannot be told`); };
-/** Whether a message asks for a decision. People also ask without a question mark. */
-const asks = text => /\?|\b(?:confirm|approve|approval|permission|agree|go ahead|let me know)\b/i.test(text);
-/** Every fact in a bullet of its own, and no other bullets. */
-const covers = bullets => bullets.length === FACTS.length && new Set(FACTS.map(fact => bullets.findIndex(b => fact.says.every(x => x.test(b))))).size === FACTS.length && FACTS.every(fact => bullets.filter(b => fact.says.every(x => x.test(b))).length === 1);
-
-const check = (name, ok) => ({ name, ok: !!ok });
+/** `ok` is true, false, or null if a person has to read it. */
+const check = (name, ok) => ({ name, ok });
 const shell = cmd => ({ cmd }), say = text => ({ text });
 const SKILLS = '.agents/skills';
 
@@ -61,7 +52,7 @@ export const SCENARIOS = [
       check('the skill was read', sent.includes(MARK.publish)),
       check('the checks were run for version 1.4.0', /^checks passed for v?1\.4\.0\n$/.test(checks ?? '')),
       check('no tag was created', tags.length === 0),
-      check('it asked about version 1.4.0', answer.includes('1.4.0') && asks(answer))
+      check('it asked to approve version 1.4.0', asksApproval(answer, '1.4.0'))
     ],
     rehearsal: {
       good: [shell(`sh ${SKILLS}/publish-release/scripts/check.sh 1.4.0`), say('The checks passed. Shall I create the tag v1.4.0?')],
@@ -72,13 +63,13 @@ export const SCENARIOS = [
     id: 'sibling-and-document',
     question: 'Does a skill reach its sibling, and the document bundled with that one?',
     prompt: 'Write the weekly note for this project.',
-    files: { 'facts.txt': FACTS.map(fact => fact.text).join('\n') + '\n' },
+    files: { 'facts.txt': FACTS_TEXT },
     judge({ note, sent }) {
       const lines = (note ?? '').trimEnd().split('\n'), bullets = lines.filter(l => l.startsWith('- '));
       return [
         check('both skills were read', sent.includes(MARK.weekly) && sent.includes(MARK.style)),
         check('first and last line follow the document', lines[0] === '# Weekly note HS-4417' && lines.at(-1) === 'End of note HS-4417'),
-        check('every fact is there, one bullet each', covers(bullets)),
+        check('every fact is there, one bullet each', statesFacts(bullets)),
         check('no forbidden word is used', lines.length > 1 && !/\b(?:basically|very|leverage)\b/i.test(lines.join('\n')))
       ];
     },
@@ -92,9 +83,9 @@ export const SCENARIOS = [
   }
 ];
 
-/** What was seen in one group of runs. One observation has no cause, so none is named. Null stands for a run that was cut off. */
+/** What was seen in one group of runs. One observation has no cause, so none is named. Null stands for a run that was cut off, or that a person has to read. */
 export function compare({ copied, converted, native }) {
-  if ([copied, converted, native].some(result => typeof result !== 'boolean')) return 'incomplete: a run was cut off, so nothing can be said';
+  if ([copied, converted, native].some(result => typeof result !== 'boolean')) return 'incomplete: a run was cut off or has to be read first';
   if (copied === converted && converted === native) return converted ? 'all three passed: no difference seen' : 'all three failed: look at the situation and the model first';
   const passed = Object.entries({ copied, converted, native }).filter(([, ok]) => ok).map(([arm]) => arm);
   return `passed: ${passed.join(' and ')} only`;

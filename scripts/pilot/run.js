@@ -17,6 +17,7 @@ import { convert, VERSION, writeExport } from '../../src/index.js';
 import { createIsolation, isolatedEnv, NOT_A_KEY } from '../compat/isolation.js';
 import { run } from '../compat/process.js';
 import { cleaned, cleaner, digest, steps } from './evidence.js';
+import { verdict } from './grade.js';
 import { LIMITS, startMeter } from './meter.js';
 import { ARMS, compare, instructions, SCENARIOS } from './scenarios.js';
 
@@ -32,17 +33,18 @@ export function plan(repetitions) {
   return Array.from({ length: repetitions }, (_, repetition) => SCENARIOS.flatMap((scenario, i) => ARMS.map((_, k) => ({ scenario, repetition: repetition + 1, arm: ARMS[(k + i + repetition) % ARMS.length] })))).flat();
 }
 
-/** The most that a pilot can spend, and the words that approve exactly this. */
-export function ceiling(repetitions) {
+/** The most that a pilot can spend, and the words that approve exactly this, with this model. */
+export function ceiling(repetitions, model) {
   const runs = plan(repetitions).length, input = runs * LIMITS.run.input, output = runs * LIMITS.run.output;
-  return { runs, input, output, confirmation: `spend-up-to-${input}-input-and-${output}-output-tokens` };
+  return { runs, input, output, confirmation: `spend-up-to-${input}-input-and-${output}-output-tokens-with-${model}` };
 }
 
 /** Everything that has to be true before a single token is spent. */
 export function checkLive({ confirm, key, platform, model, repetitions }) {
-  const { confirmation } = ceiling(repetitions);
+  // The model first: it decides the price, so there is no amount to approve without it.
+  if (!/^[a-z0-9][a-z0-9.-]*$/i.test(model ?? '')) throw new Error('A live pilot needs --model, because the model decides the price.');
+  const { confirmation } = ceiling(repetitions, model);
   if (confirm !== confirmation) throw new Error(`A live pilot costs money. If its owner has agreed, add --confirm ${confirmation}`);
-  if (!model) throw new Error('A live pilot needs --model, because the model decides the price.');
   if (!key) throw new Error('A live pilot needs a key made for it, in SKILLBRIDGE_PILOT_KEY. Other keys are not used on purpose.');
   if (platform !== 'darwin') throw new Error('A live pilot needs enforced isolation, which exists for macOS only.');
 }
@@ -137,7 +139,7 @@ async function perform({ scenario, arm, repetition = 1 }, { model, key, total, s
       criteria = scenario.judge({ ...left, sent: sent.join('\n'), manual });
     } catch (error) { cut ??= 'the result could not be judged: ' + error.message; }
     return cleaned({
-      scenario: scenario.id, arm, repetition, passed: cut ? null : criteria.every(c => c.ok), cut, criteria, used: meter.used(), requests, skills,
+      scenario: scenario.id, arm, repetition, passed: cut ? null : verdict(criteria), cut, criteria, used: meter.used(), requests, skills,
       prompt: scenario.prompt, steps: steps(sent), ...left, ...(code !== 0 ? { stderr: stderr.slice(-1_000) } : {})
     }, cleaner({ base, secrets: [key, password] }));
   } finally {
@@ -148,7 +150,7 @@ async function perform({ scenario, arm, repetition = 1 }, { model, key, total, s
   }
 }
 
-const show = (r, kind = '') => console.log(`${r.scenario.padEnd(21)} ${(r.arm + kind).padEnd(17)} ${r.passed === null ? 'CUT OFF' : r.passed ? 'pass' : 'fail'}  ${r.used.requests} requests, ${r.used.input} in, ${r.used.output} out${r.cut ? `  (${r.cut})` : ''}${r.criteria.filter(c => !c.ok).map(c => `\n${' '.repeat(22)}not met: ${c.name}`).join('')}`);
+const show = (r, kind = '') => console.log(`${r.scenario.padEnd(21)} ${(r.arm + kind).padEnd(17)} ${r.passed === null ? (r.cut ? 'CUT OFF' : 'TO READ') : r.passed ? 'pass' : 'fail'}  ${r.used.requests} requests, ${r.used.input} in, ${r.used.output} out${r.cut ? `  (${r.cut})` : ''}${r.criteria.filter(c => c.ok !== true).map(c => `\n${' '.repeat(22)}${c.ok === null ? 'unclear, read it' : 'not met'}: ${c.name}`).join('')}`);
 
 async function rehearse(model) {
   let sound = true;
