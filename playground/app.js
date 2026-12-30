@@ -43,6 +43,7 @@ function icon(name) {
   svg.append(path);
   return svg;
 }
+const clip = (text, most = LIMITS.messageLength) => text.length > most ? text.slice(0, most) + '…' : text;
 const count = (n, one, many = one + 's') => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 const label = target => target === 'universal' ? 'Universal' : PLATFORMS[target].label;
 const say = text => { $('status').textContent = text; };
@@ -113,17 +114,19 @@ function showProgress() {
 async function check(source, { quietly = false } = {}) {
   fieldError('');
   if (!chosen().length) return targetsChanged();
-  const run = ++state.run, started = performance.now();
+  const run = ++state.run, started = performance.now(), targets = chosen();
   Object.assign(state, { source, data: null, skill: null, target: null, filter: '', review: false });
   setBusy(true);
   const onProgress = showProgress();
   try {
-    const data = await engine.run('open', { source, targets: chosen() }, { onProgress: p => { if (run === state.run) onProgress(p); } });
+    const data = await engine.run('open', { source, targets }, { onProgress: p => { if (run === state.run) onProgress(p); } });
     if (run !== state.run) return;
     state.seconds = (performance.now() - started) / 1000;
     if (!quietly) remember();
     showResult(data);
     if (!quietly) $('results').scrollIntoView({ block: 'start' });
+    // Somebody may have chosen other agents in the meantime.
+    if (chosen().join() !== targets.join()) await targetsChanged();
   } catch (problem) { if (run === state.run) showProblem(problem); } finally { if (run === state.run) setBusy(false); }
 }
 function stop() { engine.stop(); }
@@ -200,7 +203,7 @@ function showProblem({ code, message, data = {} }) {
   if (code === 'input') { $('results').replaceChildren(); return fieldError(`${message} Use owner/repo, owner/repo/folder@branch, or a link to github.com.`); }
   const { title, text, detail, actions = [retry], calm, cli } = known ?? { title: 'The skills could not be converted', text: message, actions: [retry, example] };
   say(title);
-  $('results').replaceChildren(h('div', { class: `card message${calm ? ' calm' : ''}` }, icon(calm ? 'info' : 'alert'), h('div', {}, h('h2', {}, title), h('p', {}, text), detail && h('pre', {}, detail), actions.length > 0 && h('div', { class: 'actions' }, actions), cli && command() && [h('p', { class: 'or' }, 'Or on the command line:'), commandLine(command())])));
+  $('results').replaceChildren(h('div', { class: `card message${calm ? ' calm' : ''}` }, icon(calm ? 'info' : 'alert'), h('div', {}, h('h2', {}, title), h('p', {}, clip(text)), detail && h('pre', {}, clip(detail, 1200)), actions.length > 0 && h('div', { class: 'actions' }, actions), cli && command() && [h('p', { class: 'or' }, 'Or on the command line:'), commandLine(command())])));
 }
 function open(source) { $('source').value = source; check(source); }
 
@@ -233,10 +236,11 @@ function overview({ report, size }) {
   const body = h('tbody', {}), box = h('div', { class: 'table', tabindex: 0, role: 'region', 'aria-label': 'Compatibility of each skill' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Skill'), report.targets.map(t => h('th', { scope: 'col' }, label(t))))), body));
   const fill = () => {
     const shown = report.skills.filter(s => s.name.includes(state.filter.toLowerCase()) && (!state.review || s.outputs.some(o => o.status === 'review')));
-    body.replaceChildren(...shown.map(skill => h('tr', {}, h('th', { scope: 'row', title: skill.path }, skill.name), skill.outputs.map(output => {
+    body.replaceChildren(...shown.slice(0, LIMITS.shownSkills).map(skill => h('tr', {}, h('th', { scope: 'row', title: skill.path }, skill.name), skill.outputs.map(output => {
       const found = warnings(skill, output), ok = output.status === 'ready';
       return h('td', {}, button(ok ? 'Ready' : `${found} to review`, ok ? 'check' : 'alert', () => { select(skill.name, output.target); $('detail').scrollIntoView({ block: 'start' }); }, { class: `pill ${ok ? 'ok' : 'warn'}`, 'aria-pressed': String(skill.name === state.skill && output.target === state.target), 'aria-label': `${skill.name} for ${label(output.target)}: ${ok ? 'ready' : `${found} to review`}` }));
     }))));
+    if (shown.length > LIMITS.shownSkills) body.append(h('tr', {}, h('td', { colspan: report.targets.length + 1, class: 'muted' }, `And ${count(shown.length - LIMITS.shownSkills, 'more skill')}. Use the search field to find one.`)));
     if (!shown.length) body.append(h('tr', {}, h('td', { colspan: report.targets.length + 1, class: 'muted' }, 'No skill matches.')));
   };
   fill();
@@ -252,7 +256,7 @@ function overview({ report, size }) {
       h('div', { class: 'actions' }, total > 0 && !size.tooLarge && zip, text && button('Copy command', 'copy', event => copy(text, event.currentTarget)), !isExample && button('Copy link', 'link', event => copy(location.href, event.currentTarget)))),
     bar, tools, total > 0 && box,
     size.tooLarge && note('alert', `The result is larger than ${megabytes(LIMITS.outputBytes)} or ${LIMITS.outputFiles.toLocaleString('en')} files, so there is no ZIP. Choose fewer agents or a smaller folder, or use the command.`),
-    failures.length > 0 && h('div', { class: 'detail-body' }, h('h3', {}, 'Not converted'), h('ul', { class: 'notes' }, failures.slice(0, 50).map(f => h('li', { class: 'warn' }, icon('alert'), h('p', {}, f.error, h('small', {}, f.path)))), failures.length > 50 && h('li', {}, h('span', {}), h('p', {}, `And ${failures.length - 50} more. The report in the ZIP has all of them.`)))),
+    failures.length > 0 && h('div', { class: 'detail-body' }, h('h3', {}, 'Not converted'), h('ul', { class: 'notes' }, failures.slice(0, 50).map(f => h('li', { class: 'warn' }, icon('alert'), h('p', {}, clip(f.error), h('small', {}, clip(f.path))))), failures.length > 50 && h('li', {}, h('span', {}), h('p', {}, `And ${failures.length - 50} more. The report in the ZIP has all of them.`)))),
     note('shield', 'Ready means that no known problem was found, not that a skill is safe. Read it before you give it to an agent.'));
 }
 const note = (name, text) => h('p', { class: 'caution' }, icon(name), h('span', {}, text));
@@ -269,24 +273,24 @@ const CHANGES = {
 
 async function showDetail() {
   const { report } = state.data, skill = report.skills.find(s => s.name === state.skill), output = skill.outputs.find(o => o.target === state.target), found = [...output.diagnostics, ...skill.diagnostics];
-  const of = severity => found.filter(d => d.severity === severity), places = d => d.locations?.length ? h('small', {}, d.locations.slice(0, 6).join(', '), d.locations.length > 6 && `, and ${d.locations.length - 6} more`) : null;
+  const of = severity => found.filter(d => d.severity === severity), places = d => d.locations?.length ? h('small', {}, clip(d.locations.slice(0, 6).join(', ')), d.locations.length > 6 && `, and ${d.locations.length - 6} more`) : null;
   const rows = [
-    ...of('warning').map(d => h('li', { class: 'warn', title: d.code }, icon('alert'), h('p', {}, d.message, places(d)))),
+    ...of('warning').map(d => h('li', { class: 'warn', title: d.code }, icon('alert'), h('p', {}, clip(d.message), places(d)))),
     ...[...output.changes].sort((a, b) => isRule(b) - isRule(a)).map(c => h('li', { class: 'ok' }, icon('check'), h('p', {}, CHANGES[c.type]?.(c) ?? c.type))),
-    ...of('info').map(d => h('li', { class: 'info', title: d.code }, icon('info'), h('p', {}, d.message, places(d))))
+    ...of('info').map(d => h('li', { class: 'info', title: d.code }, icon('info'), h('p', {}, clip(d.message), places(d))))
   ];
   const targets = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Agent' }, report.targets.map(t => button(label(t), null, () => { select(skill.name, t); $('detail').querySelector('.segmented [aria-pressed="true"]')?.focus(); }, { 'aria-pressed': String(t === state.target) })));
   const files = h('section', {}, h('p', { class: 'muted' }, 'Comparing'));
   $('detail').replaceChildren(
     h('div', { class: 'section-head' },
-      h('div', {}, h('h2', {}, skill.name), h('p', { class: 'facts' }, h('span', {}, skill.detected.platform === 'universal' ? 'Not written for one agent' : `Written for ${skill.detected.platform ? label(skill.detected.platform) : 'several agents'}`), h('span', {}, skill.license.id ? `License ${skill.license.id}` : 'No license found'), skill.license.restricted && h('span', { class: 'dot warn' }, icon('alert'), 'License may not allow sharing'))),
+      h('div', {}, h('h2', {}, skill.name), h('p', { class: 'facts' }, h('span', {}, skill.detected.platform === 'universal' ? 'Not written for one agent' : `Written for ${skill.detected.platform ? label(skill.detected.platform) : 'several agents'}`), h('span', {}, skill.license.id ? `License ${clip(String(skill.license.id), 60)}` : 'No license found'), skill.license.restricted && h('span', { class: 'dot warn' }, icon('alert'), 'License may not allow sharing'))),
       h('div', { class: 'scroll-x' }, targets)),
     h('div', { class: 'detail-body' },
       h('section', {}, h('h3', {}, `What happens to it in ${label(state.target)}`), rows.length ? h('ul', { class: 'notes' }, rows) : h('p', { class: 'muted' }, 'Nothing has to change. The skill is copied as it is.')),
       files));
   const run = state.run, shown = [state.skill, state.target, state.whole].join();
   try {
-    const list = await engine.run('compare', { skill: state.skill, target: state.target, whole: state.whole });
+    const list = await engine.run('compare', { targets: report.targets, skill: state.skill, target: state.target, whole: state.whole });
     if (run === state.run && shown === [state.skill, state.target, state.whole].join()) files.replaceChildren(...compared(list));
   } catch (problem) { if (run === state.run) files.replaceChildren(h('p', { class: 'muted' }, `The files could not be compared: ${problem.message}`)); }
 }
@@ -301,7 +305,7 @@ function compared(list) {
         changed.length > 0 && choice('Layout', [['Unified', !state.split, () => { state.split = false; }], ['Side by side', state.split, () => { state.split = true; }]]),
         button('This skill', 'download', event => download(event.currentTarget, state.skill, state.target), { 'aria-label': `Download ${state.skill} for ${label(state.target)}` }))),
     ...changed.map(f => h('article', { class: 'file' }, h('header', {}, h('span', { class: 'mono' }, f.path), h('span', { class: 'muted' }, f.origin === 'generated' ? 'New file' : 'Changed')), h('div', { class: `diff${state.split && f.origin !== 'generated' ? ' split' : ''}`, tabindex: 0, role: 'region', 'aria-label': `Changes in ${f.path}` }, state.split && f.origin !== 'generated' ? split(f) : unified(f)), f.hidden > 0 && h('p', { class: 'caution' }, icon('info'), h('span', {}, `${count(f.hidden, 'more line')} not shown. The download has the complete file.`)))),
-    copied.length > 0 && h('p', { class: 'untouched' }, `Copied without a change: ${copied.slice(0, 12).map(f => f.path).join(', ')}${copied.length > 12 ? `, and ${copied.length - 12} more` : ''}.`)
+    copied.length > 0 && h('p', { class: 'untouched' }, `Copied without a change: ${clip(copied.slice(0, 12).map(f => f.path).join(', '))}${copied.length > 12 ? `, and ${copied.length - 12} more` : ''}.`)
   ].filter(Boolean);
 }
 const kind = { '+': 'add', '-': 'del', ' ': '' }, spoken = { '+': 'added', '-': 'removed' };
@@ -333,7 +337,7 @@ async function download(element, skill, target) {
   const before = [...element.childNodes];
   element.replaceChildren(icon('download'), 'Packing');
   try {
-    const url = URL.createObjectURL(new Blob([await engine.run('zip', { skill, target })], { type: 'application/zip' })), anchor = document.createElement('a');
+    const url = URL.createObjectURL(new Blob([await engine.run('zip', { targets: state.data.report.targets, skill, target })], { type: 'application/zip' })), anchor = document.createElement('a');
     const { source } = state.data.report, name = skill ? `${skill}-${target}` : source.type === 'github' ? source.repository.replace('/', '-') : 'release-kit';
     Object.assign(anchor, { href: url, download: `skillbridge-${name.replace(/[^\w.-]/g, '-')}.zip` });
     anchor.click();

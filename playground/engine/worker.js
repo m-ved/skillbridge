@@ -33,6 +33,12 @@ async function convertFor(targets) {
   return { report: result.report, size: { files, bytes, tooLarge: files > LIMITS.outputFiles || bytes > LIMITS.outputBytes } };
 }
 
+/** The page says for which agents it wants something, so that it never gets the answer to another choice. */
+async function resultFor(targets) {
+  if (result?.report.targets.join() !== targets.join()) await convertFor(targets);
+  return result;
+}
+
 const tasks = {
   async open({ source, targets }, onProgress) {
     if (source === null) tree = openExample();
@@ -48,8 +54,8 @@ const tasks = {
   convert: ({ targets }) => convertFor(targets),
 
   /** What differs between a skill and one version of it, as rows that the page can show. */
-  async compare({ skill, target, whole }) {
-    const output = result.outputs.find(o => o.name === skill && o.target === target), described = result.report.skills.find(s => s.name === skill);
+  async compare({ targets, skill, target, whole }) {
+    const result = await resultFor(targets), output = result.outputs.find(o => o.name === skill && o.target === target), described = result.report.skills.find(s => s.name === skill);
     const dir = described.path === '.' ? '' : described.path + '/', files = [];
     for (const { path, data, origin } of output.files) {
       if (origin === 'copied') { files.push({ path, origin, bytes: data.length }); continue; }
@@ -58,8 +64,8 @@ const tasks = {
     }
     return files;
   },
-  async zip({ skill, target }) {
-    const outputs = result.outputs.filter(o => (!skill || o.name === skill) && (!target || o.target === target));
+  async zip({ targets, skill, target }) {
+    const result = await resultFor(targets), outputs = result.outputs.filter(o => (!skill || o.name === skill) && (!target || o.target === target));
     return (await zip(exportFiles(outputs, skill ? null : result.report))).buffer;
   }
 };
@@ -75,15 +81,20 @@ function rows(diff) {
     left -= sign === ' ' ? 2 : 1;
     list.push({ sign, text, before: sign === '+' ? null : before++, after: sign === '-' ? null : after++ });
   }
-  return { rows: list.slice(0, LIMITS.rows), hidden: Math.max(0, list.length - LIMITS.rows) };
+  let shown = 0;
+  for (let characters = 0; shown < Math.min(list.length, LIMITS.rows) && characters <= LIMITS.shownCharacters; shown++) characters += list[shown].text?.length ?? 0;
+  return { rows: list.slice(0, shown), hidden: list.length - shown };
 }
 
-onmessage = async ({ data: { id, task, input } }) => {
+// One after the other: a task must not see the half-finished work of another.
+let last = Promise.resolve();
+onmessage = ({ data }) => { last = last.then(() => perform(data)); };
+async function perform({ id, task, input }) {
   try {
     const value = await tasks[task](input, progress => postMessage({ id, progress }));
     postMessage({ id, value }, value instanceof ArrayBuffer ? [value] : []);
   } catch (error) {
     postMessage({ id, problem: { code: error instanceof Problem ? error.code : 'compiler', message: String(error?.message ?? error), data: error?.data ?? {} } });
   }
-};
+}
 postMessage({ ready: true });

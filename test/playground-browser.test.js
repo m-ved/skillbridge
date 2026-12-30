@@ -57,7 +57,7 @@ const clean = page => { assert.deepEqual(page.problems, []); assert.deepEqual(pa
 async function inBrowser(page, source, targets) {
   const { report, archive } = await page.run(`(async () => {
     const { Engine } = await import('./engine/client.js'), engine = new Engine();
-    const { report } = await engine.run('open', ${JSON.stringify({ source, targets })}), bytes = new Uint8Array(await engine.run('zip'));
+    const { report } = await engine.run('open', ${JSON.stringify({ source, targets })}), bytes = new Uint8Array(await engine.run('zip', { targets: report.targets }));
     engine.stop();
     let text = ''; for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
     return { report: JSON.stringify(report), archive: btoa(text) };
@@ -235,6 +235,40 @@ test('what takes too long is ended, and the page stays usable', { skip }, async 
   const result = await page.run(`(async () => { const { Engine } = await import('./engine/client.js'), engine = new Engine(), started = performance.now(); try { await engine.run('open', { source: 'o/r', targets: ['codex'] }, { limit: 400 }); return 'finished'; } catch (e) { return e.code + ' ' + (performance.now() - started < 2500); } })()`);
   assert.equal(result, 'timeout true');
   assert.equal(await page.run(`document.querySelectorAll('.pill').length`), 6);
+  clean(page);
+});
+
+test('the page never shows or packs another choice than the one that is made', { skip }, async t => {
+  const { dir } = await repository(t, { 'a/SKILL.md': skillText('Use AskUserQuestion.', '', 'a') }), page = await visit(null, fakeGitHub({ 'o/r': dir }, ({ kind }) => kind === 'file' ? { wait: 400 } : null));
+  const heads = `[...document.querySelectorAll('thead th')].map(th => th.innerText).join()`;
+  // Another agent is chosen while the repository is still on its way.
+  await enter(page, 'o/r', `document.querySelector('.working')`);
+  await page.run(`document.querySelector('input[value=pi]').click(); document.querySelector('input[value=cursor]').click()`);
+  await page.until(`${heads} === 'Skill,Codex,OpenCode,Pi'`);
+  // Several tasks at once each get the answer to their own question.
+  const answers = await page.run(`(async () => {
+    const { Engine } = await import('./engine/client.js'), engine = new Engine();
+    await engine.run('open', { source: null, targets: ['codex'] });
+    const [zip, , files] = await Promise.all([engine.run('zip', { targets: ['codex'] }), engine.run('convert', { targets: ['pi', 'cursor'] }), engine.run('compare', { targets: ['codex'], skill: 'ship-release', target: 'codex' })]);
+    engine.stop();
+    const text = new TextDecoder('latin1').decode(zip);
+    return [text.includes('codex/ship-release/SKILL.md'), /pi\\/ship|cursor\\/ship/.test(text), files.some(f => f.path === 'agents/openai.yaml')];
+  })()`);
+  assert.deepEqual(answers, [true, false, true]);
+  clean(page);
+});
+
+test('a page full of skills, long lines and long messages stays quick', { skip }, async t => {
+  const files = Object.fromEntries(Array.from({ length: 230 }, (_, i) => [`s/n${i}/SKILL.md`, skillText('x', '', `n${i}`)]));
+  files['s/long/SKILL.md'] = skillText(Array.from({ length: 1500 }, (_, i) => `See ~/.claude/${'x'.repeat(150)}${i}/ and AskUserQuestion ${'y'.repeat(400)}`).join('\n'), '', 'long');
+  const { dir } = await repository(t, files), page = await visit('o/r', fakeGitHub({ 'o/r': dir }));
+  assert.equal(await page.run(`document.querySelectorAll('tbody th[scope=row]').length`), 200);
+  assert.match(await text(page, 'tbody tr:last-child'), /And 31 more skills/);
+  const longest = await page.run(`(async () => { let worst = 0, last = performance.now(); const timer = setInterval(() => { const now = performance.now(); worst = Math.max(worst, now - last); last = now; }, 10); const s = document.querySelector('input[type=search]'); s.value = 'long'; s.dispatchEvent(new Event('input')); document.querySelector('.pill').click(); await new Promise(r => setTimeout(r, 2500)); clearInterval(timer); return worst; })()`);
+  await page.until(`document.querySelector('#detail h2').innerText === 'long' && document.querySelector('#detail .file')`);
+  assert.ok(longest < 1500, `the page stood still for ${Math.round(longest)} ms`);
+  assert.match(await text(page, '#detail .file .caution'), /more lines not shown/);
+  assert.ok(await page.run(`Math.max(...[...document.querySelectorAll('.notes p')].map(p => p.innerText.length)) < 2000`));
   clean(page);
 });
 

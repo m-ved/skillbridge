@@ -9,7 +9,10 @@ export const LIMITS = Object.freeze({
   outputFiles: 15_000,
   outputBytes: 100 * 1024 * 1024,
   rows: 3_000,
-  rowLength: 2_000,
+  rowLength: 1_000,
+  shownCharacters: 400_000,
+  shownSkills: 200,
+  messageLength: 600,
   openMs: 90_000,
   workMs: 30_000
 });
