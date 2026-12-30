@@ -3,7 +3,7 @@
 ```bash
 npm ci
 npm run check   # syntax
-npm test        # a few seconds
+npm test        # well under a minute
 ```
 
 Good first contributions:

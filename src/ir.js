@@ -152,9 +152,9 @@ async function buildSkill(item, { tree, dirs, names, plugins, source }) {
     const { content, binary, complete } = readableText(file);
     if (!complete) diagnostics.push(diagnostic('warning', 'partly-scanned', `Only the first ${MAX_SCANNED_TEXT / 1024} KiB were scanned.`, [file.path]));
     if (file.path !== 'SKILL.md' && /\.(?:md|mdc|markdown)$/i.test(file.path)) {
-      tools.push(...findTools(content, platforms).map(t => ({ ...t, file: file.path })));
+      for (const t of findTools(content, platforms)) tools.push({ ...t, file: file.path });
       // Hosts substitute placeholders in SKILL.md only, so in other files they were always literal text.
-      hostText.push(...findHostText(content).map(h => ({ ...h, file: file.path })));
+      for (const h of findHostText(content)) hostText.push({ ...h, file: file.path });
     }
     reportScan(scanText(content, { binary }), file.path, diagnostics);
   }

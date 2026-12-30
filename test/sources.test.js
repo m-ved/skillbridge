@@ -110,6 +110,10 @@ test('an export never overwrites, never overlaps the source and leaves nothing b
 test('hostile text is handled in reasonable time', async t => {
   const start = performance.now();
   const repeated = ['AskUserQuestion ', '`Task(` ', '$ARGUMENTS $1 ', '.claude/a ', '/demo **x** ', '!`x` ', '[a](b/c) ', '[a](../b/c) ', '/a', 'a-', '`', '```\n', '\n', ' ', 'curl ', 'model '];
-  for (const part of repeated) await convertOne(t, skillText(part.repeat(60_000) + 'x'));
-  assert.ok(performance.now() - start < 15_000, `took ${Math.round(performance.now() - start)} ms`);
+  for (const part of repeated) {
+    // Near the limit of 1 MiB, in SKILL.md and in a bundled document.
+    const text = part.repeat(Math.floor(1_000_000 / part.length)) + 'x';
+    await convertOne(t, { 'SKILL.md': skillText(text), 'references/a.md': text });
+  }
+  assert.ok(performance.now() - start < 40_000, `took ${Math.round(performance.now() - start)} ms`);
 });

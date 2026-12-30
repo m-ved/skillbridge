@@ -21,7 +21,7 @@ export function segment(markdown, firstLine = 1) {
   const flush = kind => {
     if (!buffer) return;
     if (kind === 'fence') segments.push({ kind, text: buffer, line: start });
-    else segments.push(...inline(buffer, start));
+    else for (const part of inline(buffer, start)) segments.push(part);
     buffer = '';
   };
   for (const row of markdown.split(/(?<=\n)/)) {

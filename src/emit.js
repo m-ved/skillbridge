@@ -105,7 +105,7 @@ function rewriteTools(skill, target, { changes, diagnostics, notes }) {
     const key = entry.platform + entry.capability;
     const group = groups.get(key) ?? { ...entry, tokens: [], calls: [] };
     group.tokens.push(entry.token);
-    group.calls.push(...entry.calls);
+    group.calls = group.calls.concat(entry.calls);
     groups.set(key, group);
   }
   for (const { platform, capability, tokens, name, calls } of groups.values()) {
