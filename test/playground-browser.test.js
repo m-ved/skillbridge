@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import test, { after, before } from 'node:test';
+import test, { after } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { convert, TARGETS, writeExport } from '../src/index.js';
 import { build } from '../scripts/playground/build.js';
@@ -17,13 +17,13 @@ import { serve } from '../scripts/playground/serve.js';
 import { ROOT, skillText, unzip, workspace, write } from './helpers.js';
 
 const skip = !findBrowser() ? 'needs Chrome, Chromium or Edge' : typeof WebSocket === 'undefined' ? 'needs Node.js 22' : false;
-let browser, site, folder;
-before(async () => {
-  if (skip) return;
+let browser, site, folder, starting = null;
+// Started by the first test that needs it. Node.js does not always clean up after a file whose tests are all filtered out.
+const start = () => starting ??= (async () => {
   folder = await fs.mkdtemp(path.join(os.tmpdir(), 'skillbridge-site-'));
   await build(path.join(folder, 'dist'));
   [site, browser] = await Promise.all([serve(path.join(folder, 'dist')), openBrowser()]);
-});
+})();
 after(async () => { await browser?.close(); await site?.close(); if (folder) await fs.rm(folder, { recursive: true, force: true }); });
 
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8' }).trim();
@@ -38,6 +38,7 @@ async function repository(t, files, prepare = () => {}) {
 }
 /** Open the page, enter a source, and wait for an answer. */
 async function visit(source, github, options = {}) {
+  await start();
   const page = await browser.page(site.url, { github, ...options });
   await page.until(`document.querySelector('#detail .file')`);
   if (source !== null) await enter(page, source);
@@ -168,9 +169,10 @@ test('nothing from a hostile repository becomes part of the page', { skip }, asy
   const evil = `<img src=x onerror="window.hacked=1"><script>window.hacked=1</script><svg onload="window.hacked=1">`;
   const { dir } = await repository(t, {
     'skills/a/SKILL.md': `---\nname: a\ndescription: ${JSON.stringify(evil)}\nlicense: ${JSON.stringify(evil)}\nmodel: ${JSON.stringify(evil)}\n---\n${evil}\n[x](javascript:window.hacked=1) \u202eesrever\u202c \u200bhidden \x1b[31m\nUse AskUserQuestion. See ../../${'secret'}.md\n`,
-    'skills/unsafe/SKILL.md': skillText('x', '', 'unsafe'), 'skills/unsafe/<img src=x onerror=window.hacked=1>.sh': 'x', 'skills/<svg onload=window.hacked=1>/SKILL.md': 'broken', "skills/$(touch hacked)';x/SKILL.md": skillText('x', '', 'quoted')
+    // Names that Windows does not allow. There, the texts have to do.
+    ...(process.platform !== 'win32' && { 'skills/unsafe/SKILL.md': skillText('x', '', 'unsafe'), 'skills/unsafe/<img src=x onerror=window.hacked=1>.sh': 'x', 'skills/<svg onload=window.hacked=1>/SKILL.md': 'broken' }),
+    "skills/$(touch hacked)';x/SKILL.md": skillText('x', '', 'quoted')
   });
-  if (process.platform === 'win32') return t.skip('these names do not exist on Windows');
   const page = await visit('o/r', fakeGitHub({ 'o/r': dir }));
   await page.until(`document.querySelector('#detail .file')`);
   assert.equal(await page.run('window.hacked'), undefined);
@@ -352,6 +354,7 @@ test('a finding beyond the end of the comparison leads to GitHub', { skip }, asy
 });
 
 test('a link fills in the form and starts nothing', { skip }, async t => {
+  await start();
   const { dir } = await repository(t, { 'a/SKILL.md': skillText('x', '', 'a') }), github = fakeGitHub({ 'o/r': dir }), page = await browser.page(site.url + '#source=o%2Fr&targets=pi,nonsense,__proto__', { github });
   await page.until(`document.querySelector('.message')`);
   await new Promise(resolve => setTimeout(resolve, 200));

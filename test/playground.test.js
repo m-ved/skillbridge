@@ -191,7 +191,9 @@ test('too many or too large files stop before the download, and smaller folders 
 
 test('a server that does not answer is given up', async () => {
   const silent = ({ options }) => new Promise((_, reject) => { options.signal.addEventListener('abort', () => reject(options.signal.reason)); });
-  await assert.rejects(opened(REPO, { change: silent, limits: { requestMs: 30 } }), problem('slow'));
+  // Older versions of Node.js end while they wait for such a time limit, if nothing else is left to do.
+  const awake = setInterval(() => {}, 1_000);
+  try { await assert.rejects(opened(REPO, { change: silent, limits: { requestMs: 30 } }), problem('slow')); } finally { clearInterval(awake); }
 });
 
 // ---- ZIP

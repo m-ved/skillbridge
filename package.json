@@ -27,7 +27,7 @@
     "skillbridge": "src/cli.js"
   },
   "scripts": {
-    "test": "node --test",
+    "test": "node scripts/test.js",
     "check": "node scripts/check.js",
     "test:update-golden": "UPDATE_GOLDEN=1 node --test test/golden.test.js",
     "verify:hosts": "node scripts/compat/run.js",

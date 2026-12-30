@@ -50,6 +50,10 @@ export async function openBrowser() {
     child.stderr.on('data', data => { text += data; const found = text.match(/ws:\/\/([^/\s]+)/); if (found) { clearTimeout(timer); resolve(found[1]); } });
     child.once('exit', code => { clearTimeout(timer); reject(new Error(`The browser ended with ${code}: ${text.slice(-500)}`)); });
   });
+  // Neither may the browser keep the tests from ending, nor stay behind when they do.
+  child.unref();
+  child.stderr.unref();
+  process.once('exit', () => child.kill('SIGKILL'));
   const pages = [];
 
   /** @param {{ github?: ReturnType<typeof fakeGitHub>, width?: number, height?: number, scheme?: 'light'|'dark' }} options without `github`, nothing outside this computer can be reached; 'live' lets requests to GitHub through */
