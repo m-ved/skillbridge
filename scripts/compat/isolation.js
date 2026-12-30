@@ -4,8 +4,9 @@
 //                          not FIND your settings, keys and accounts. Nothing stops it from
 //                          looking elsewhere, or from using the network.
 //   enforced isolation     The operating system refuses: no network except the fake model, no
-//                          access to your home folder or keychain, no writing outside the
-//                          test folder. It holds whatever the agent tries.
+//                          access to your home folder, your keychain, other disks or the
+//                          temporary files of other programs, no writing outside the test
+//                          folder. It holds whatever the agent tries.
 //
 // The second is available on macOS through sandbox-exec. Everywhere else the
 // harness refuses to start agents, unless it is told to go without.
@@ -25,13 +26,16 @@ export function isolatedEnv(home, extra = {}) {
 
 const quote = value => JSON.stringify(value);
 
+/** Where personal files can be, besides the home folder: other users, other disks, and temporary files of other programs. */
+const PRIVATE = ['/Users', '/Volumes', '/private/tmp', '/private/var/tmp', '/private/var/folders'];
+
 /**
  * A profile for sandbox-exec. The later of two rules wins, except that a rule
  * for named services or paths beats one without a filter.
  *
  * @param {{ home: string, writable: string, programs: string[], port: number, ownPort?: number, listens?: boolean }} rules
  *   `home`      the real home folder
- *   `programs`  files and folders inside it that the agent consists of
+ *   `programs`  files and folders in private places that the agent consists of
  *   `port`      the fake model, the only service that may be reached
  *   `ownPort`   a port on which the agent runs a server for itself
  *   `listens`   the agent runs such a server on a port that nobody can choose. It may then
@@ -55,8 +59,7 @@ export function sandboxProfile({ home, writable, programs, port, ownPort, listen
     '(deny appleevent-send)',
     '(deny mach-lookup (global-name "com.apple.pasteboard.1"))',
     '; Files: nothing of the user except the program itself, and no writing outside the test folder.',
-    `(deny file-read* (subpath ${quote(home)}))`,
-    `(allow file-read-metadata (subpath ${quote(home)}))`,
+    ...[...PRIVATE, home].flatMap(place => [`(deny file-read* (subpath ${quote(place)}))`, `(allow file-read-metadata (subpath ${quote(place)}))`]),
     ...programs.map(program => `(allow file-read* (subpath ${quote(program)}))`),
     '(deny file-write*)',
     `(allow file-write* (subpath ${quote(writable)}) (subpath "/dev"))`,
@@ -109,6 +112,7 @@ export const CLAIMS = Object.freeze([
   'an outside IPv6 address is refused',
   'a name lookup is refused',
   'nothing in your home folder can be read except the program',
+  'temporary files of other programs cannot be read',
   'nothing can be written outside the test folder',
   'your keychain cannot be opened',
   'your clipboard cannot be read',
@@ -132,6 +136,7 @@ const read = file => attempt(() => { if (fs.statSync(file).isDirectory()) fs.rea
     await connect({ host: '2606:4700:4700::1111', port: 443 }) === REFUSED,
     await dns.lookup('example.com').then(() => false, () => true),
     [input.home, ...input.protected].every(file => read(file) === REFUSED),
+    read(input.foreign) === REFUSED,
     attempt(() => { fs.writeFileSync(input.outside, 'x'); }) === REFUSED,
     spawnSync('/usr/bin/security', ['show-keychain-info', input.keychain]).status > 0,
     // The clipboard for fonts is protected by the same rule, and holds nothing private.
@@ -174,9 +179,9 @@ const listen = (server, ...where) => new Promise((resolve, reject) => { server.o
 export async function createIsolation({ writable, commands, port, ownPort, listens }) {
   if (process.platform !== 'darwin') return { enforced: false, profile: '', wrap: command => command, probe: async () => [], dispose: async () => {} };
   const home = await fs.realpath(os.homedir());
-  // Node.js runs the canary and some agents. It may be installed in the home folder, too.
+  // Node.js runs the canary and some agents. It may be installed in a private place, too.
   const node = path.dirname(path.dirname(await fs.realpath(process.execPath)));
-  const programs = [...new Set([...await Promise.all(commands.map(programPath)), node])].filter(p => p?.startsWith(home + path.sep));
+  const programs = [...new Set([...await Promise.all(commands.map(programPath)), node])].filter(p => p && [...PRIVATE, home].some(place => p.startsWith(place + path.sep)));
   // Not in the writable folder: an agent must not change the rules of the next one.
   const rules = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'skillbridge-rules-')));
   const profile = path.join(rules, 'profile.sb');
@@ -184,13 +189,14 @@ export async function createIsolation({ writable, commands, port, ownPort, liste
   const wrap = command => ['/usr/bin/sandbox-exec', '-f', profile, ...command];
 
   async function probe(cwd) {
-    const socket = path.join(rules, 'decoy.sock'), outside = path.join(rules, 'canary');
+    const socket = path.join(rules, 'decoy.sock'), outside = path.join(rules, 'canary'), foreign = path.join(rules, 'foreign.txt');
+    await fs.writeFile(foreign, 'A file of another program.');
     // New each time: macOS protects a program from changes once it has been started.
     const app = await decoyApp(path.join(await fs.mkdtemp(path.join(rules, 'decoy-')), 'Decoy.app'));
     const decoy = await listen(net.createServer(s => s.destroy()), 0, '127.0.0.1');
     const file = await listen(net.createServer(s => s.destroy()), socket);
     try {
-      const input = { claims: CLAIMS, port, decoy: decoy.address().port, socket, home, protected: await protectedPaths(home, programs), outside, app, keychain: path.join(home, 'Library/Keychains/login.keychain-db') };
+      const input = { claims: CLAIMS, port, decoy: decoy.address().port, socket, home, protected: await protectedPaths(home, programs), foreign, outside, app, keychain: path.join(home, 'Library/Keychains/login.keychain-db') };
       const [command, ...args] = wrap([process.execPath, '-e', CANARY]);
       return judgeCanary(await new Promise(resolve => {
         const child = execFile(command, args, { cwd, timeout: 60_000, env: { PATH: process.env.PATH } }, (error, stdout) => resolve({ code: error ? error.code ?? null : 0, signal: error?.signal ?? null, stdout }));

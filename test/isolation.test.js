@@ -25,6 +25,8 @@ test('the profile refuses first and allows exceptions afterwards', () => {
   assert.ok(at('(deny network*)') < at('(allow network-outbound (remote ip "localhost:4001"))'));
   assert.ok(at('(deny file-read* (subpath "/Users/x \\"y\\""))') < at('(allow file-read* (subpath "/Users/x \\"y\\"/.local/bin/agent"))'));
   assert.ok(at('(deny file-write*)') < at('(allow file-write* (subpath "/tmp/t")'));
+  // Other users, other disks and the temporary files of other programs.
+  for (const place of ['/Users', '/Volumes', '/private/tmp', '/private/var/folders']) assert.ok(at(`(deny file-read* (subpath "${place}"))`) < at('(allow file-read* (subpath "/tmp/t"))'), place);
   at('com.apple.SecurityServer');
   at('(deny lsopen)');
 });
@@ -92,6 +94,7 @@ test('the canary runs under the very profile that the agent gets', mac, async t 
   const home = await fs.realpath((await import('node:os')).homedir());
   const holes = {
     'your home folder': `(allow file-read* (subpath ${JSON.stringify(home)}))`,
+    'other programs': '(allow file-read* (subpath "/private/var/folders") (subpath "/private/tmp"))',
     'another service on this machine': '(allow network-outbound (remote ip "localhost:*"))',
     'outside address': '(allow network-outbound)',
     'written outside': '(allow file-write*)',
