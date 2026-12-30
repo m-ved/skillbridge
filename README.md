@@ -12,8 +12,6 @@ Move your agent skills between Claude Code, Codex, Cursor and five more,<br>with
 
 ![25-second video: a deploy skill says "only when I ask". Copied to Codex, the rule is ignored and the skill is offered to the AI. Converted with one SkillBridge command, it is hidden until you ask.](https://raw.githubusercontent.com/m-ved/skillbridge/refs/heads/media/skillbridge.gif)
 
-<sub>25 seconds, no sound. [Download in HD](https://github.com/m-ved/skillbridge/raw/refs/heads/media/skillbridge.mp4) (MP4, 1.5 MB)</sub>
-
 </div>
 
 Try it on any skill repository. There is nothing to install, and it changes nothing:
