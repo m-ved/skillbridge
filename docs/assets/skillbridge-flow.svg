@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="372" viewBox="0 0 1200 372" role="img" aria-labelledby="title desc">
+  <title id="title">From one agent skill to nine targets with SkillBridge</title>
+  <desc id="desc">A platform-specific SKILL.md goes through SkillBridge, which translates tools, settings and references, then generates reviewable exports for eight coding agents and a universal format.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#101B2D"/><stop offset="1" stop-color="#0A1120"/></linearGradient>
+    <linearGradient id="hub" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#163E41"/><stop offset="1" stop-color="#102833"/></linearGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1" fill="#96A9C7" opacity=".14"/></pattern>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1 L8 5 L1 9" fill="none" stroke="#5EEAD4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <rect width="1200" height="372" rx="24" fill="url(#bg)"/>
+  <rect x="1" y="1" width="1198" height="370" rx="23" stroke="#35445D" fill="none"/>
+  <rect x="12" y="12" width="1176" height="348" rx="20" fill="url(#dots)"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Arial, sans-serif">
+    <g fill="#9CB0CB" font-size="16" font-weight="600" letter-spacing="1.5">
+      <text x="42" y="49">SOURCE</text><text x="352" y="49">CONVERT</text><text x="729" y="49">TARGETS</text>
+    </g>
+    <rect x="40" y="69" width="253" height="252" rx="16" fill="#142238" stroke="#31445E" stroke-width="1.5"/>
+    <g transform="translate(61 82)">
+      <path d="M10 0h39l15 15v66H10a10 10 0 0 1-10-10V10A10 10 0 0 1 10 0Z" fill="#223650" stroke="#577391" stroke-width="1.4"/>
+      <path d="M49 0v15h15" fill="#3B5876" stroke="#577391" stroke-width="1.4"/>
+      <path d="M13 29h37M13 42h29M13 55h34" stroke="#5EEAD4" stroke-width="3.2" stroke-linecap="round"/>
+    </g>
+    <text x="61" y="198" fill="#F4F7FB" font-size="29" font-weight="700">SKILL.md</text>
+    <text x="61" y="222" fill="#A7BAD4" font-size="17">Platform-specific skill</text>
+    <path d="M61 244h209" stroke="#31445E"/>
+    <g fill="#C0CFDF" font-size="16"><text x="61" y="271">+  Configuration</text><text x="61" y="296">+  Scripts &amp; references</text></g>
+    <path d="M301 195h43" stroke="#5EEAD4" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <rect x="352" y="69" width="310" height="252" rx="16" fill="url(#hub)" stroke="#37BBAE" stroke-width="1.6"/>
+    <rect x="374" y="90" width="52" height="52" rx="13" fill="#5EEAD4"/>
+    <g fill="none" stroke="#123B40" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round" transform="translate(384 101)"><path d="M0 28h32M5 28V16M27 28V16M5 16Q16-5 27 16M11 13v15M21 13v15"/></g>
+    <text x="440" y="112" fill="#ECFFFC" font-size="27" font-weight="700">SkillBridge</text>
+    <text x="440" y="134" fill="#A7DCD8" font-size="15">Local compiler</text>
+    <path d="M374 158h266" stroke="#32706D"/>
+    <g font-size="18" fill="#D8F7F1"><circle cx="383" cy="184" r="4" fill="#5EEAD4"/><text x="398" y="190">Map tools &amp; settings</text><circle cx="383" cy="218" r="4" fill="#5EEAD4"/><text x="398" y="224">Adapt host references</text><circle cx="383" cy="252" r="4" fill="#5EEAD4"/><text x="398" y="258">Report compatibility gaps</text></g>
+    <rect x="374" y="279" width="266" height="26" rx="7" fill="#0D292D"/><text x="507" y="297" fill="#8DE9DC" font-size="14" font-weight="600" text-anchor="middle">No model or API key needed</text>
+    <path d="M671 195h47" stroke="#5EEAD4" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <g fill="#15263B" stroke="#3C526E" stroke-width="1.2">
+      <rect x="729" y="69" width="134" height="65" rx="11"/><rect x="874" y="69" width="134" height="65" rx="11"/><rect x="1019" y="69" width="143" height="65" rx="11"/>
+      <rect x="729" y="143" width="134" height="65" rx="11"/><rect x="874" y="143" width="134" height="65" rx="11"/><rect x="1019" y="143" width="143" height="65" rx="11"/>
+      <rect x="729" y="217" width="134" height="65" rx="11"/><rect x="874" y="217" width="134" height="65" rx="11"/><rect x="1019" y="217" width="143" height="65" rx="11" fill="#143D40" stroke="#3BB3A7"/>
+    </g>
+    <g text-anchor="middle" font-weight="600" font-size="17" fill="#EDF3FC">
+      <text x="796" y="107">Claude Code</text><text x="941" y="107">Codex</text><text x="1090" y="107">Cursor</text>
+      <text x="796" y="181">OpenCode</text><text x="941" y="181">Gemini CLI</text><text x="1090" y="181">Antigravity</text>
+      <text x="796" y="245">GitHub</text><text x="796" y="265">Copilot</text><text x="941" y="255">Pi</text><text x="1090" y="255" fill="#A1F5E5">Universal</text>
+    </g>
+    <text x="729" y="316" fill="#A7BAD4" font-size="17">Reviewable exports + compatibility report</text>
+    <text x="42" y="349" fill="#8197B2" font-size="13">Convert first. Review changes. Install when ready.</text>
+  </g>
+</svg>
