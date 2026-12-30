@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
-import { convert } from '../src/index.js';
+import { convert, writeExport } from '../src/index.js';
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const example = name => path.join(ROOT, 'examples', name);
@@ -61,4 +61,17 @@ export function unzip(data) {
     at += 46 + length;
   }
   return found;
+}
+
+/** Compare what a browser made with what the command line makes. @returns {Promise<number>} the number of files */
+export async function sameAsCommandLine(t, web, cli, skills) {
+  assert.equal(web.report, JSON.stringify(cli.report), 'the report');
+  if (skills) assert.deepEqual([cli.report.summary.skills, cli.report.summary.failed], skills, 'the source has to test what it is meant to test');
+  const dir = await writeExport(cli, path.join(await workspace(t), 'out')), names = (await fs.readdir(dir, { recursive: true, withFileTypes: true })).filter(e => e.isFile()).map(e => path.relative(dir, path.join(e.parentPath ?? e.path, e.name)).replaceAll('\\', '/'));
+  assert.deepEqual([...web.files.keys()].sort(), names.sort());
+  for (const [name, { content, mode }] of web.files) {
+    assert.ok(content.equals(await fs.readFile(path.join(dir, name))), name);
+    if (process.platform !== 'win32') assert.equal(mode & 0o777, (await fs.stat(path.join(dir, name))).mode & 0o777, name);
+  }
+  return names.length;
 }

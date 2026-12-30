@@ -71,7 +71,11 @@ async function exampleSource() {
   return `// Built from ${EXAMPLE}\nexport default ${JSON.stringify(files)};\n`;
 }
 
-export async function build(out = DIST) {
+/**
+ * @param {string} out the folder to make
+ * @param {string} [github] where to ask instead of GitHub. Only for tests in browsers that cannot be given other answers.
+ */
+export async function build(out = DIST, github) {
   await fs.rm(out, { recursive: true, force: true });
   const compiler = path.join(out, 'compiler'), src = path.join(ROOT, 'src');
   for (const file of await list(src)) {
@@ -96,6 +100,13 @@ export async function build(out = DIST) {
     await fs.copyFile(path.join(page, file), path.join(out, file));
   }
   await fs.writeFile(path.join(out, 'engine/example.js'), await exampleSource());
+  if (github) {
+    for (const [file, from, to] of [['engine/github.js', "API = 'https://api.github.com', RAW = 'https://raw.githubusercontent.com'", `API = '${github}/api', RAW = '${github}/raw'`], ['index.html', 'connect-src https://api.github.com https://raw.githubusercontent.com;', `connect-src ${github};`]]) {
+      const text = await fs.readFile(path.join(out, file), 'utf8');
+      if (text.split(from).length !== 2) throw new Error(`Cannot find where ${file} names GitHub`);
+      await fs.writeFile(path.join(out, file), text.replace(from, to));
+    }
+  }
   return out;
 }
 

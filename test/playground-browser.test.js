@@ -10,11 +10,11 @@ import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { convert, TARGETS, writeExport } from '../src/index.js';
+import { convert, TARGETS } from '../src/index.js';
 import { build } from '../scripts/playground/build.js';
 import { fakeGitHub, findBrowser, openBrowser } from '../scripts/playground/chrome.js';
 import { serve } from '../scripts/playground/serve.js';
-import { ROOT, skillText, unzip, workspace, write } from './helpers.js';
+import { ROOT, sameAsCommandLine, skillText, unzip, workspace, write } from './helpers.js';
 
 const skip = !findBrowser() ? 'needs Chrome, Chromium or Edge' : typeof WebSocket === 'undefined' ? 'needs Node.js 22' : false;
 let browser, site, folder, starting = null;
@@ -72,16 +72,8 @@ async function inBrowser(page, source, targets) {
   return { report, files: unzip(Buffer.from(archive, 'base64')) };
 }
 async function assertSame(t, page, source, options, targets, skills) {
-  const [web, cli] = await Promise.all([inBrowser(page, source, targets), convert(source, { ...options, targets })]);
-  assert.equal(web.report, JSON.stringify(cli.report), 'the report');
-  if (skills) assert.deepEqual([cli.report.summary.skills, cli.report.summary.failed], skills, `${source} has to test what it is meant to test`);
-  const dir = await writeExport(cli, path.join(await workspace(t), 'out')), names = (await fs.readdir(dir, { recursive: true, withFileTypes: true })).filter(e => e.isFile()).map(e => path.relative(dir, path.join(e.parentPath ?? e.path, e.name)).replaceAll('\\', '/'));
-  assert.deepEqual([...web.files.keys()].sort(), names.sort());
-  for (const [name, { content, mode }] of web.files) {
-    assert.ok(content.equals(await fs.readFile(path.join(dir, name))), name);
-    if (process.platform !== 'win32') assert.equal(mode & 0o777, (await fs.stat(path.join(dir, name))).mode & 0o777, name);
-  }
-  return names.length;
+  const web = await inBrowser(page, source, targets);
+  return sameAsCommandLine(t, web, await convert(source, { ...options, targets }), skills);
 }
 
 test('browser and command line give the same report and the same files, byte for byte', { skip }, async t => {

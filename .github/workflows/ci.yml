@@ -44,3 +44,34 @@ jobs:
           npm install --ignore-scripts --no-audit --no-fund "$package"
           npx --no-install skillbridge convert node_modules/skillbridge-cli/examples/claude-code/release-kit --targets codex
           test -f skillbridge-out/codex/ship-release/agents/openai.yaml
+  # The playground in the other two browsers. They are part of GitHub's computers.
+  browsers:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, browser: safari }
+          - { os: ubuntu-latest, browser: firefox }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - if: matrix.browser == 'safari'
+        run: sudo safaridriver --enable
+      - run: mkdir -p screenshots && node --test test/playground-drivers.test.js
+        env:
+          PLAYGROUND_DRIVERS: ${{ matrix.browser }}
+          PLAYGROUND_SCREENSHOTS: screenshots
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.browser }}
+          path: screenshots
+          if-no-files-found: ignore
+          retention-days: 7
