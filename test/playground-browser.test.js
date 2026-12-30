@@ -373,6 +373,13 @@ test('it fits a phone, follows the system colours, and can be used without a mou
     clean(page);
     await page.close();
   }
+  // The names in the picture at the top are never cut in two, at any width.
+  const sized = await visit(null), cut = [];
+  for (let width = 330; width <= 1300; width += 30) {
+    await sized.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: width < 700 });
+    if (!await sized.run(`document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.scene')].every(s => s.scrollWidth <= s.clientWidth && s.querySelector('code').scrollWidth <= s.querySelector('code').clientWidth)`)) cut.push(width);
+  }
+  assert.deepEqual(cut, []);
   const page = await visit(null);
   // The choice of a wide window is not kept where there is no room for it.
   await press(page, 'Side by side');
