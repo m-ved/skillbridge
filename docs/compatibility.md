@@ -25,7 +25,7 @@
 | `github-copilot` | | valid | not checked | not checked | not tested |
 | `pi` | | valid | not checked | not checked | not tested |
 
-Recorded on macOS on 2026-12-29. [evidence/compatibility.json](evidence/compatibility.json) has every single check and the tools that each agent offered. A test compares this table with it.
+Recorded on macOS on 2026-12-30. [evidence/compatibility.json](evidence/compatibility.json) has every single check and the tools that each agent offered. A test compares this table with it.
 
 **Why four are not checked:** Gemini CLI, the Copilot CLI and Pi are not installed on the test machine. The installed Cursor command line, 2025.10.02, is older than its support for skills, and the desktop application cannot be driven without an account. For Cursor, only the skill loader inside the desktop application, version 3.36.17, was read.
 
