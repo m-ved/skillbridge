@@ -164,8 +164,12 @@ async function rehearse(model) {
   return sound;
 }
 
-/** `script` and `results` are for a rehearsal of this function itself. */
-export async function live(model, key, repetitions, { script = () => undefined, results = RESULTS } = {}) {
+/**
+ * The only function that can spend money, so it checks the approval itself.
+ * `script` and `results` are for a rehearsal of this function.
+ */
+export async function live({ model, key, repetitions, confirm }, { script = () => undefined, results = RESULTS } = {}) {
+  checkLive({ confirm, key, platform: process.platform, model, repetitions });
   if (!await rehearse(model)) return 1;
   // The approval is used up here, before the first request.
   const total = { requests: 0, input: 0, output: 0 }, runs = [], tool = await run(['codex', '--version'], { env: isolatedEnv(os.tmpdir()) });
@@ -189,6 +193,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(await fs.realpath(proce
   const { values } = parseArgs({ options: { live: { type: 'boolean' }, confirm: { type: 'string' }, model: { type: 'string' }, repeat: { type: 'string', default: '1' } } });
   const key = process.env.SKILLBRIDGE_PILOT_KEY, repetitions = Number(values.repeat);
   delete process.env.SKILLBRIDGE_PILOT_KEY; // From here on, no program that is started can inherit it.
-  if (values.live) checkLive({ confirm: values.confirm, key, platform: process.platform, model: values.model, repetitions });
-  process.exitCode = values.live ? await live(values.model, key, repetitions) : await rehearse(values.model ?? 'gpt-6.1-terra') ? 0 : 1;
+  process.exitCode = values.live ? await live({ model: values.model, key, repetitions, confirm: values.confirm }) : await rehearse(values.model ?? 'gpt-6.1-terra') ? 0 : 1;
 }

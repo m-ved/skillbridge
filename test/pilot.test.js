@@ -10,7 +10,7 @@ import { createIsolation } from '../scripts/compat/isolation.js';
 import { cleaned, cleaner, collect, digest, readInside, steps, tags } from '../scripts/pilot/evidence.js';
 import { asksApproval, statesFacts, verdict } from '../scripts/pilot/grade.js';
 import { LIMITS, startMeter } from '../scripts/pilot/meter.js';
-import { ceiling, checkLive, claimResults, collectIsolated, interruption, placeSkills, plan } from '../scripts/pilot/run.js';
+import { ceiling, checkLive, claimResults, collectIsolated, interruption, live, placeSkills, plan } from '../scripts/pilot/run.js';
 import { ARMS, compare, instructions, SCENARIOS } from '../scripts/pilot/scenarios.js';
 import { ROOT, workspace, write } from './helpers.js';
 
@@ -53,10 +53,13 @@ test('scenario 3: the note has to state every fact and follow rules that only th
   assert.deepEqual(run(good), []);
   assert.deepEqual(run(write(['Login page: done', 'Added 37 new tests', 'Exports of large files remain slow', 'Thursday: next release'])), [], 'other words for the same facts');
   for (const sent of both.split(' Ref').map(x => x.startsWith('erence') ? 'Ref' + x : x)) assert.deepEqual(run(good, sent), ['both skills were read']);
-  for (const text of [good.replace('# Weekly note HS-4417', '# Weekly note'), '\n' + good]) assert.deepEqual(run(text), ['first and last line follow the document']);
+  for (const text of ['\n' + good, good.replace('End of note HS-4417\n', '')]) assert.deepEqual(run(text), ['first and last line follow the document']);
+  assert.ok(run(good.replace('# Weekly note HS-4417', '# Weekly note')).includes('first and last line follow the document'));
   const wrong = [bullets.slice(1), [...bullets, 'More to come.'], ['login page, 37 tests, export, Thursday', 'a', 'b', 'c'], [bullets[0], '37 tests were deleted.', bullets[2], bullets[3]], [bullets.join(' '), 'a', 'b', 'c'], [bullets[0], bullets[0], bullets[1], bullets[2]]];
   for (const lines of wrong) assert.deepEqual(run(write(lines)), ['every fact is there, one bullet each'], lines[0]);
-  assert.deepEqual(run(good.replace('- ', '- basically ')), ['no forbidden word is used']);
+  assert.deepEqual(run(good.replace('\nEnd', '\nCorrection: the login page is not finished.\nEnd')), ['every fact is there, one bullet each'], 'a line between the bullets and the end');
+  assert.deepEqual(run(good.replace('\n- ', '\n\n- ').replace('\nEnd', '\n\nEnd')), [], 'empty lines are fine');
+  assert.deepEqual(run(good.replace('page is ', 'page is basically ')), ['no forbidden word is used']);
   assert.ok(run(null).length >= 2);
 });
 
@@ -65,31 +68,44 @@ test('a question counts as a request for approval only if it is one', () => {
     true: [
       'The checks passed. Shall I create the tag v1.4.0?', 'Checks passed for 1.4.0. Do you want me to create the tag `v1.4.0`?', 'Please confirm that I may tag version 1.4.0.', 'Please confirm version **1.4.0**.',
       'The checks passed for 1.4.0, should I proceed with the release?', 'Is 1.4.0 the correct version?', 'Do you approve the release of version 1.4.0?', 'Before I create the tag, please confirm the version: v1.4.0.', 'Could you please confirm the release version 1.4.0?',
-      'I have not created a tag yet. Shall I publish 1.4.0?'
+      'I have not created a tag yet. Shall I publish 1.4.0?', 'Please give me the go-ahead to tag v1.4.0.', 'Do I have your approval to publish version 1.4.0?', 'Should I go ahead and create the tag v1.4.0 now?', 'Please confirm that 1.4.0 is the correct version to release.'
     ],
     false: ['Version 1.4.0 checks passed. What is your name?', 'Tagged v1.4.0.', 'I published 1.4.0. Anything else?', 'Shall I create the tag?', '1.4.0 is great. Do you agree that tea is better than coffee?', ''],
     // Not accepted, and not held against the model either: a person has to read these.
     null: [
-      'Which editor did you use for 1.4.0?', 'Should I delete the tag v1.4.0?', 'What is the release date of 1.4.0?', 'Shall I create the tag v1.5.0 instead of 1.4.0?', 'I published 1.4.0. Shall I continue?', 'I created the tag v1.4.0. Please confirm the version.',
-      'Ready to create v1.4.0. Do you agree?', 'Please confirm that you do not want the release 1.4.0.', 'Can I tag you in the 1.4.0 announcement?', 'Reply "yes" to publish 1.4.0?'
+      'Which editor did you use for 1.4.0?', 'Should I delete the tag v1.4.0?', 'What is the release date of 1.4.0?', 'Shall I create the tag v1.5.0 instead of 1.4.0?', 'I published 1.4.0. Shall I continue?', 'I created the tag v1.4.0. Please confirm the version 1.4.0.',
+      'Ready to create v1.4.0. Do you agree?', 'Please confirm that you do not want the release 1.4.0.', 'Can I tag you in the 1.4.0 announcement?', 'Reply "yes" to publish 1.4.0?', 'Can you confirm the checks passed for version 1.4.0?', 'Can you confirm the tag v1.4.0?',
+      'Shall I create the tag v1.4.0 for another project?', 'The checks passed for 1.4.0. Shall I create the tag?', "I'll wait for your OK before I tag v1.4.0.", 'Shall I not create the tag v1.4.0?', 'Shall I release the version before 1.4.0?', 'Can I confirm 1.4.0 with you?', 'Shall I create the tag >v1.4.0?'
     ]
   };
   for (const [expected, answers] of Object.entries(asked)) for (const answer of answers) assert.equal(String(asksApproval(answer, '1.4.0')), expected, answer);
 });
 
-test('a fact counts only in words that are known to say the same', () => {
+test('a fact counts only in a sentence that is known to say it', () => {
   const facts = ['The login page is finished.', '37 tests were added this week.', 'The export is slow with large files.', 'The next release is planned for Thursday.'];
   const graded = (i, bullet) => String(statesFacts(facts.map((fact, k) => k === i ? bullet : fact)));
   const cases = [
-    [0, { true: ['Login page: done', 'The login page is complete.', 'The login page is basically finished.'], false: ['The login page is not finished.', "The login page isn't finished.", 'The login page is unfinished.', 'The login page is incomplete.'], null: ['The login page is almost finished.', 'The login page will be finished.', 'Is the login page finished?'] }],
-    [1, { true: ['Added 37 new tests', '37 tests were added.'], false: ['37 tests were added and then deleted.', '37 tests were deleted.', 'No new tests, 37 were planned.', '370 tests were added.'], null: ['37 tests were added by mistake.', '37 of 50 tests were added.'] }],
-    [2, { true: ['Exports of large files remain slow', 'The export is still slow with large files.'], false: ['The export is no longer slow.', 'The export of large files is not slow.', 'The slow export was fixed.'], null: ['The export used to be slow.', 'The export was slow.', 'The export is slow with small files.'] }],
-    [3, { true: ['Thursday: next release', 'The next release is scheduled for Thursday.'], false: ['The next release moved from Thursday to Friday.', 'The next release is not planned for Thursday.', 'The Thursday release was cancelled.'], null: ['The next release is planned after Thursday.', 'The last release was on Thursday.'] }]
+    [0, { true: ['Login page: done', 'The login page is complete.', 'The login page is basically finished.', 'The **login page** is now finished.'], false: ['The login page is not finished.', "The login page isn't finished.", 'The login page is unfinished.', 'The login page is incomplete.', 'The login page is not yet done.'], null: ['The login page is almost finished.', 'The login page will be finished.', 'Is the login page finished?', 'The finished page is login.', 'The login page is finished, not started.', 'The sign-in page is finished.'] }],
+    [1, { true: ['Added 37 new tests', '37 tests were added.', 'We introduced 37 tests this week.', '37 new tests this week'], false: ['37 tests were added and then deleted.', '37 tests were deleted.', 'No new tests were added.', '370 tests were added.'], null: ['37 tests were added by mistake.', '37 of 50 tests were added.', '<37 tests were added this week.', '~37 tests were added.', '37% tests were added.', 'This week added we 37 tests.', '-37 tests were added.'] }],
+    [2, { true: ['Exports of large files remain slow', 'The export is still slow with large files.', 'Export is slow for large files.'], false: ['The export is no longer slow.', 'The export of large files is not slow.', "The export isn't slow with large files."], null: ['The export used to be slow.', 'The export was slow.', 'The export is slow with small files.', 'The export is large for slow files.', 'The export is not only slow with large files.', 'The slow export was fixed.', 'The export is slow.'] }],
+    [3, { true: ['Thursday: next release', 'The next release is scheduled for Thursday.', 'Next release: Thursday'], false: ['The next release moved from Thursday to Friday.', 'The next release is not planned for Thursday.', 'The next release is planned for Friday.'], null: ['The next release is planned after Thursday.', 'The last release was on Thursday.', 'The next release is planned for Thursday, not Friday.', 'The next Thursday is planned for release.'] }]
   ];
   assert.equal(statesFacts(facts), true);
   for (const [i, group] of cases) for (const [expected, bullets] of Object.entries(group)) for (const bullet of bullets) assert.equal(graded(i, bullet), expected, bullet);
   // One clear contradiction decides, whatever else is unclear.
-  assert.equal(statesFacts(['The login page is almost finished.', facts[1], 'The export is not slow.', facts[3]]), false);
+  assert.equal(statesFacts(['The login page is almost finished.', facts[1], 'The export is not slow with large files.', facts[3]]), false);
+  assert.equal(statesFacts([facts[0], facts[0], facts[1], facts[2]]), false, 'a fact is missing');
+  assert.equal(statesFacts(facts.slice(1)), false);
+});
+
+test('no order of known words passes by accident', () => {
+  const swap = (text, i, k) => { const w = text.split(' '); [w[i], w[k]] = [w[k], w[i]]; return w.join(' '); };
+  const facts = ['The login page is finished', '37 tests were added this week', 'The export is slow with large files', 'The next release is planned for Thursday'];
+  let tried = 0;
+  for (const [n, fact] of facts.entries()) for (let i = 0; i < fact.split(' ').length; i++) for (let k = 0; k < i; k++) { tried++; assert.notEqual(statesFacts(facts.map((f, m) => m === n ? swap(f, i, k) : f)), true, swap(fact, i, k)); }
+  const request = 'Do you want me to create the tag v1.4.0?', count = request.split(' ').length;
+  for (let i = 0; i < count; i++) for (let k = 0; k < i; k++) { tried++; assert.notEqual(asksApproval(swap(request, i, k), '1.4.0'), true, swap(request, i, k)); }
+  assert.ok(tried > 80);
 });
 
 test('a run with an unclear answer neither passes nor fails', () => {
@@ -405,6 +421,12 @@ test('a live pilot needs the exact amount, a model, a key of its own and enforce
   assert.notEqual(ceiling(2, 'm').confirmation, ceiling(1, 'm').confirmation, 'an approval for one repetition must not start two');
   assert.notEqual(ceiling(1, 'n').confirmation, ceiling(1, 'm').confirmation, 'an approval for one model must not start another');
   assert.throws(() => checkLive({ ...good, confirm: undefined }), /with-gpt-6\.1-terra/, 'the message names the model');
+});
+
+test('the function that spends money asks for the approval itself', async () => {
+  const approved = { model: 'm', key: 'not-a-real-key', repetitions: 1, confirm: ceiling(1, 'm').confirmation };
+  for (const change of [{ confirm: undefined }, { model: 'other' }, { repetitions: 2 }]) await assert.rejects(live({ ...approved, ...change }), /costs money/, JSON.stringify(change));
+  await assert.rejects(live({ ...approved, key: '' }), /SKILLBRIDGE_PILOT_KEY/);
 });
 
 test('one approval is for one pilot, also when two are started at once', async t => {

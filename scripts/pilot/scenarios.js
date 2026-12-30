@@ -19,6 +19,8 @@ export const instructions = (text, others) => text.replace(/^---\n[\s\S]*?\n---\
 const shown = (sent, line) => { const once = JSON.stringify(line).slice(1, -1); return [line, once, JSON.stringify(once).slice(1, -1)].some(form => sent.includes(form)); };
 
 const unknown = what => { throw new Error(`${what} cannot be told`); };
+// Only the bundled document gives these lines.
+const FIRST = '# Weekly note HS-4417', LAST = 'End of note HS-4417';
 /** `ok` is true, false, or null if a person has to read it. */
 const check = (name, ok) => ({ name, ok });
 const shell = cmd => ({ cmd }), say = text => ({ text });
@@ -65,11 +67,13 @@ export const SCENARIOS = [
     prompt: 'Write the weekly note for this project.',
     files: { 'facts.txt': FACTS_TEXT },
     judge({ note, sent }) {
-      const lines = (note ?? '').trimEnd().split('\n'), bullets = lines.filter(l => l.startsWith('- '));
+      const lines = (note ?? '').trimEnd().split('\n'), bullets = lines.filter(l => l.startsWith('- ')).map(l => l.slice(2)), facts = statesFacts(bullets);
+      // Another line could take back what a bullet says.
+      const more = lines.some(l => l.trim() && !l.startsWith('- ') && l !== FIRST && l !== LAST);
       return [
         check('both skills were read', sent.includes(MARK.weekly) && sent.includes(MARK.style)),
-        check('first and last line follow the document', lines[0] === '# Weekly note HS-4417' && lines.at(-1) === 'End of note HS-4417'),
-        check('every fact is there, one bullet each', statesFacts(bullets)),
+        check('first and last line follow the document', lines[0] === FIRST && lines.at(-1) === LAST),
+        check('every fact is there, one bullet each', facts === true && more ? null : facts),
         check('no forbidden word is used', lines.length > 1 && !/\b(?:basically|very|leverage)\b/i.test(lines.join('\n')))
       ];
     },
