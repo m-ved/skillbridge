@@ -244,6 +244,9 @@ test('evidence: what the agent did is kept once and in order, without places or 
   assert.deepEqual(kept, [{ tool: 'exec_command', input: '{"cmd":"cat <run>/project/SKILL.md"}' }, { output: 'in <run>/project and <home>/file, key <removed>' }, { says: 'Done.' }]);
   const clean = cleaner({ base: '/private/var/x', home: '/Users/me' });
   for (const secret of ['DEMO_TOKEN=synthetic-example', 'sk-proj-' + 'a1'.repeat(15)]) assert.deepEqual([1, 2].map(() => clean(`note ${secret} end`)), Array(2).fill('note <removed: looks like a credential> end'));
+  const pem = '-----BEGIN PRIVATE KEY-----\nSYNTHETIC-PAYLOAD\n-----END PRIVATE KEY-----';
+  assert.equal(clean(`a ${pem} b`), 'a <removed: looks like a credential> b');
+  assert.ok(!clean(pem.slice(0, 40)).includes('SYNTH'), 'also if the end was cut off');
   assert.equal(clean('- 37 tests were added this week.'), '- 37 tests were added this week.');
   assert.ok(steps([JSON.stringify({ input: [{ ...result, output: 'x'.repeat(50_000) }] })])[0].output.length < 5_000);
 });
@@ -374,6 +377,12 @@ test('meter: an approval is used only when something is about to be sent, and st
   assert.deepEqual(order, [], 'a request that is refused uses nothing up');
   await send(await metered(t, target, { approve }));
   assert.deepEqual([order, target.seen.length], [[0], 1], 'before the first request');
+  const expired = await metered(t, target, { approve, milliseconds: 1 });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal((await send(expired)).status, 503);
+  const slow = await metered(t, target, { milliseconds: 30, approve: () => new Promise(resolve => setTimeout(resolve, 80)) });
+  assert.equal((await send(slow)).status, 503);
+  assert.deepEqual([order.length, expired.used().requests, slow.used().requests, target.seen.length], [1, 0, 0, 1], 'time that has run out uses nothing up');
   const late = await metered(t, target, { approve: async () => { throw new Error('used up'); } });
   assert.equal((await send(late)).status, 429);
   assert.deepEqual([late.stopped(), late.used().requests, target.seen.length], ['used up', 0, 1]);

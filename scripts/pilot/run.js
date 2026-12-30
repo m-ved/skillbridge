@@ -193,15 +193,18 @@ export async function live({ model, repetitions, confirm }, { script = () => und
   // Every request waits for it, and only the first one does it.
   const approve = async () => { claimed = await (claim ??= claimResults(results, state())); };
   console.log('\nLive:');
-  for (const entry of plan(repetitions)) {
-    const result = await perform(entry, { model, key, total, script: script(entry), approve });
-    if (claim) await claim; // Another pilot can have been faster.
-    runs.push(result);
-    await claimed?.save(state());
-    show(result);
+  try {
+    for (const entry of plan(repetitions)) {
+      const result = await perform(entry, { model, key, total, script: script(entry), approve });
+      if (claim) await claim; // Another pilot can have been faster.
+      runs.push(result);
+      await claimed?.save(state());
+      show(result);
+    }
+  } finally {
+    // Claimed, but stopped before the first request was sent, also by an error: nothing was used up.
+    if (claimed && !total.requests) { await claimed.release(); console.log('\nNothing was sent to a model, so the approval can still be used.'); }
   }
-  // Claimed, but stopped before the first request was sent: nothing was used up.
-  if (claimed && !total.requests) { await claimed.release(); console.log('\nNothing was sent to a model, so the approval can still be used.'); return 2; }
   for (const { id } of SCENARIOS) {
     for (let repetition = 1; repetition <= repetitions; repetition++) console.log(`${id}, ${repetition}: ${compare(Object.fromEntries(runs.filter(r => r.scenario === id && r.repetition === repetition).map(r => [r.arm, r.passed])))}`);
   }

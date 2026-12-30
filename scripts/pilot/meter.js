@@ -94,9 +94,10 @@ function finalReport(reply) {
  *   `approve` is awaited before anything is sent, and stops the run if it fails.
  *   `total` adds up all runs of a pilot.
  */
-export async function startMeter({ upstream, key, model, password, approve = async () => {}, total = { requests: 0, input: 0, output: 0 } }) {
+export async function startMeter({ upstream, key, model, password, approve = async () => {}, total = { requests: 0, input: 0, output: 0 }, milliseconds = LIMITS.run.milliseconds }) {
   const used = { requests: 0, input: 0, output: 0 }, requests = [], sent = [];
-  const closing = new AbortController(), deadline = AbortSignal.timeout(LIMITS.run.milliseconds);
+  const closing = new AbortController(), deadline = AbortSignal.timeout(milliseconds);
+  const over = () => closing.signal.aborted || deadline.aborted;
   let stopped = null, last = Promise.resolve(), before = null;
   const add = (input, output) => { for (const count of [used, total]) { count.input += input; count.output += output; } };
 
@@ -110,7 +111,7 @@ export async function startMeter({ upstream, key, model, password, approve = asy
 
   async function forward(text, response) {
     const refuse = (status, message) => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify({ error: { message, type: 'pilot' } })); };
-    if (closing.signal.aborted) return refuse(503, 'The run is over');
+    if (over()) return refuse(503, 'The run is over');
     let body = null;
     try { body = JSON.parse(text); } catch { /* Answered below. */ }
     stopped ??= objection(body, model);
@@ -119,7 +120,8 @@ export async function startMeter({ upstream, key, model, password, approve = asy
     if (!stopped) await approve().catch(error => { stopped = error.message; });
     // The reason is for the owner. It can name a limit or an account.
     if (stopped) return refuse(429, 'The pilot has stopped');
-    if (closing.signal.aborted) return refuse(503, 'The run is over');
+    // Time can have run out while the approval was being used, and then nothing is sent or counted.
+    if (over()) return refuse(503, 'The run is over');
     const output = Math.min(body.max_output_tokens ?? Infinity, LIMITS.request.output, LIMITS.run.output - used.output);
     const entry = { status: null, finished: null, reported: false, input, output };
     for (const count of [used, total]) count.requests++;
