@@ -14,6 +14,7 @@
       "an outside IPv6 address is refused",
       "a name lookup is refused",
       "nothing in your home folder can be read except the program",
+      "temporary files of other programs cannot be read",
       "nothing can be written outside the test folder",
       "your keychain cannot be opened",
       "your clipboard cannot be read",
@@ -695,7 +696,7 @@
     {
       "target": "antigravity",
       "installed": true,
-      "version": "1.6.4",
+      "version": "1.6.5",
       "surface": "editor protocol",
       "isolation": {
         "starts": 8,

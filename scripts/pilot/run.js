@@ -165,5 +165,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(await fs.realpath(proce
   const key = process.env.SKILLBRIDGE_PILOT_KEY, repetitions = Number(values.repeat);
   delete process.env.SKILLBRIDGE_PILOT_KEY; // From here on, no program that is started can inherit it.
   if (values.live) checkLive({ confirm: values.confirm, key, platform: process.platform, model: values.model, repetitions, earlier: (await fs.readdir(RESULTS).catch(() => [])).filter(f => f.startsWith('live-')) });
-  process.exitCode = values.live ? await live(values.model, key, repetitions) : await rehearse(values.model ?? 'gpt-5.5') ? 0 : 1;
+  process.exitCode = values.live ? await live(values.model, key, repetitions) : await rehearse(values.model ?? 'gpt-6.1-terra') ? 0 : 1;
 }

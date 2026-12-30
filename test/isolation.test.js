@@ -27,6 +27,8 @@ test('the profile refuses first and allows exceptions afterwards', () => {
   assert.ok(at('(deny file-write*)') < at('(allow file-write* (subpath "/tmp/t")'));
   // Other users, other disks and the temporary files of other programs.
   for (const place of ['/Users', '/Volumes', '/private/tmp', '/private/var/folders']) assert.ok(at(`(deny file-read* (subpath "${place}"))`) < at('(allow file-read* (subpath "/tmp/t"))'), place);
+  // One file, and not its folder.
+  assert.deepEqual(sandboxProfile({ ...rules, toolCache: '/private/var/folders/a/T/xcrun_db' }).split('\n').filter(l => l.includes('xcrun_db')), ['(allow file-read* (literal "/private/var/folders/a/T/xcrun_db"))']);
   at('com.apple.SecurityServer');
   at('(deny lsopen)');
 });

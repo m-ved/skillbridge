@@ -4,7 +4,7 @@ What comes next, in order. Nothing here has a date. If you want to work on somet
 
 ## Next
 
-1. **Test behaviour with real models.** Does an agent ask, stop and reach the next skill where a converted skill tells it to? A small pilot is [prepared](docs/pilot.md) and has not been run.
+1. **Test behaviour with real models.** Does an agent ask, stop and reach the next skill where a converted skill tells it to, and more often than with a plain copy? A pilot in three stages is [prepared](docs/pilot.md) and has not been run.
 2. **Check Cursor.** It is the only supported agent that has not been checked. It needs a current command line, and probably an account.
 3. **Bundle files from outside a skill's folder** when the skill links to them, with the links rewritten. This is the most common loss that is still only reported.
 4. **Publish on npm**, once the points above have shown nothing serious.

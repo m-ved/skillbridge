@@ -10,7 +10,7 @@
 //
 // The second is available on macOS through sandbox-exec. Everywhere else the
 // harness refuses to start agents, unless it is told to go without.
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
@@ -33,15 +33,17 @@ const PRIVATE = ['/Users', '/Volumes', '/private/tmp', '/private/var/tmp', '/pri
  * A profile for sandbox-exec. The later of two rules wins, except that a rule
  * for named services or paths beats one without a filter.
  *
- * @param {{ home: string, writable: string, programs: string[], port: number, ownPort?: number, listens?: boolean }} rules
+ * @param {{ home: string, writable: string, programs: string[], toolCache?: string, port: number, ownPort?: number, listens?: boolean }} rules
  *   `home`      the real home folder
  *   `programs`  files and folders in private places that the agent consists of
+ *   `toolCache` a file in which macOS remembers where its developer tools are. Without it, every
+ *               call of Git searches for them again, and agents that call it often run out of time
  *   `port`      the fake model, the only service that may be reached
  *   `ownPort`   a port on which the agent runs a server for itself
  *   `listens`   the agent runs such a server on a port that nobody can choose. It may then
  *               listen on any port, but still connect to none but the fake model.
  */
-export function sandboxProfile({ home, writable, programs, port, ownPort, listens = false }) {
+export function sandboxProfile({ home, writable, programs, toolCache, port, ownPort, listens = false }) {
   for (const number of ownPort === undefined ? [port] : [port, ownPort]) if (!Number.isInteger(number) || number < 1 || number > 65535) throw new Error('Not a port: ' + number);
   const own = ownPort ?? (listens ? '*' : null);
   return [
@@ -61,6 +63,7 @@ export function sandboxProfile({ home, writable, programs, port, ownPort, listen
     '; Files: nothing of the user except the program itself, and no writing outside the test folder.',
     ...[...PRIVATE, home].flatMap(place => [`(deny file-read* (subpath ${quote(place)}))`, `(allow file-read-metadata (subpath ${quote(place)}))`]),
     ...programs.map(program => `(allow file-read* (subpath ${quote(program)}))`),
+    ...(toolCache ? [`(allow file-read* (literal ${quote(toolCache)}))`] : []),
     '(deny file-write*)',
     `(allow file-write* (subpath ${quote(writable)}) (subpath "/dev"))`,
     `(allow file-read* (subpath ${quote(writable)}))`
@@ -185,7 +188,8 @@ export async function createIsolation({ writable, commands, port, ownPort, liste
   // Not in the writable folder: an agent must not change the rules of the next one.
   const rules = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'skillbridge-rules-')));
   const profile = path.join(rules, 'profile.sb');
-  await fs.writeFile(profile, sandboxProfile({ home, writable, programs, port, ownPort, listens }));
+  const toolCache = path.join(await fs.realpath(execFileSync('/usr/bin/getconf', ['DARWIN_USER_TEMP_DIR'], { encoding: 'utf8' }).trim()), 'xcrun_db');
+  await fs.writeFile(profile, sandboxProfile({ home, writable, programs, toolCache, port, ownPort, listens }));
   const wrap = command => ['/usr/bin/sandbox-exec', '-f', profile, ...command];
 
   async function probe(cwd) {

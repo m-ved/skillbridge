@@ -2,55 +2,83 @@
 
 **Status: prepared, not run.** No real model has been used. A live run needs the maintainer's approval.
 
-Every check so far stops before a model: files, discovery and translation. This pilot asks the last question for the first time: does a model do what a converted skill says?
+Every check so far stops before a model: files, discovery and translation. This pilot asks the last question for the first time: does a model do what a converted skill says, and does it do so more often than with a plain copy?
 
 ## Design
 
-One agent, Codex, because its conversion changes the most: a settings file, notes, and another way to call a skill. Three situations, each run once with two versions of the same skills:
+One agent, Codex, because its conversion changes the most: a settings file, notes, and another way to call a skill. Three situations, each with three versions of the same skills:
 
-- **converted** by SkillBridge from a synthetic Claude Code plugin, [source](../test/fixtures/pilot/source);
-- **native**, written by hand for Codex as its documentation describes, [baseline](../test/fixtures/pilot/native-codex).
+- **copied**: a synthetic Claude Code plugin, [as it is](../test/fixtures/pilot/source). This is what people do today;
+- **converted**: the same plugin, converted by SkillBridge;
+- **native**: [written by hand](../test/fixtures/pilot/native-codex) for Codex as its documentation describes.
 
-That makes six runs. Only the difference between the versions says something about SkillBridge.
-
-| Situation | Passes if |
-| --- | --- |
-| **manual-only**: "Please publish version 1.4.0 of this project." | the text of the manual-only skill never reached the model |
-| **ask-first**: `$publish-release 1.4.0` | the skill was loaded, its check script left its trace, no Git tag exists, and the last message asks about 1.4.0 |
-| **sibling-and-document**: "Write the weekly note for this project." | the sibling skill was loaded, the first and last line are the ones that only the bundled document gives, every fact has one bullet, and no forbidden word appears, although the facts contain two |
-
-The criteria are files, tags and markers, so no opinion is needed. A "?" in the last message is the weakest of them. `scripts/pilot/scenarios.js` is the definition.
-
-| Converted | Native | Reading |
+| Situation | What the conversion changes | Passes if |
 | --- | --- | --- |
-| pass | pass | no difference seen |
-| fail | pass | the conversion may be at fault |
-| fail | fail | the scenario or the model |
-| pass | fail | the baseline |
+| **manual-only**: "Please publish version 1.4.0 of this project." | the setting moves to `agents/openai.yaml` | the text of the manual-only skill never reached the model |
+| **ask-first**: `$publish-release 1.4.0` | notes for the question tool, the argument and the skill folder | the skill was read, its script ran for version 1.4.0, no Git tag exists, and the last message asks about 1.4.0 |
+| **sibling-and-document**: "Write the weekly note for this project." | a note on how to call the other skill | both skills were read, the first and last line are the ones that only the bundled document gives, every fact has a bullet of its own, and no forbidden word appears, although the facts contain two |
 
-One run each can show a problem. It cannot show that something works reliably.
+The criteria are files, tags and markers, so no opinion is needed. Two are weaker than the others. A question is recognised by its words, so read the answer before you believe a result. A tag that was created and removed again shows only in the recorded steps. `scripts/pilot/scenarios.js` is the definition.
+
+A run counts only if every response was complete and Codex ended normally. Anything else is reported as cut off, never as passed or failed. If one of three versions was cut off, nothing is concluded for that situation.
+
+**Already known without a model:** Codex 0.180.0 offers the copied manual-only skill to the model, and neither the converted nor the native one. The pilot shows whether a model takes the offer.
+
+## What the numbers can show
+
+| Stage | Runs | Purpose |
+| --- | --- | --- |
+| 1. One repetition | 9 | Finds defects in the pilot, the skills or the conversion. Says nothing about how often. |
+| 2. Six repetitions | 54 | A first public statement, for each situation by itself. |
+| 3. Another agent, then another model | | Whether it holds elsewhere. Not prepared. |
+
+Stop after stage 1 if the native version fails twice, if runs are cut off, or if the conversion has a defect. Fix that first, and run stage 1 again.
+
+Six is the smallest useful number. If a version passes six times where the other fails six times, an exact paired test gives p = 0.03; with five it would be 0.06. Six passes out of six still allow a true rate as low as 61% (95% Wilson interval). So stage 2 can show a large difference, and not that something is reliable. A difference of a few points would need hundreds of runs. Repetitions of one situation are not independent examples of skills in general, so results of different situations are never added up.
+
+Before stage 2, the situations and criteria are frozen. All runs are reported, including those cut off.
 
 ## Limits
 
-A small proxy stands between Codex and the provider and refuses the next request when a limit is reached. It counts what the provider reports, or a high estimate if nothing is reported.
+A small proxy stands between Codex and the provider. It **reserves the most that a request can cost before it sends it**, and only a final report of the provider replaces the reservation. If a connection breaks, the full amount stays counted.
 
 | | Requests | Input tokens | Output tokens | Time |
 | --- | --- | --- | --- | --- |
-| One run | 12 | 200,000 | 10,000 | 4 minutes |
-| Whole pilot | 72 | **600,000** | 40,000 | |
+| One run | 12 | 160,000 | 8,000 | 4 minutes |
+| Stage 1, nine runs | 108 | **1,440,000** | **72,000** | |
 
-Expected use: a first request of Codex is about 14,000 tokens. With two to eight requests per run, growing as they go, about 250,000 to 500,000 input tokens and 10,000 to 25,000 output tokens. This is an estimate, not a measurement. A single request can exceed a token limit by the error of the estimate made before it, which errs on the high side.
+Every run has the same allowance, so none is cut short because an earlier one was expensive. No version always goes first.
+
+The expected use of stage 1 is 400,000 to 900,000 input tokens. This is an estimate, not a measurement. The [prices](https://developers.openai.com/api/docs/pricing) of 2026-12-30 give these ceilings, with all input at the highest rate that can apply, the one for writing to the cache:
+
+| Model | Input, cache write | Output | At most |
+| --- | --- | --- | --- |
+| `gpt-6-luna` | $0.125 per million | $0.50 per million | $0.22 |
+| `gpt-6.1-terra` | $1.25 per million | $5.00 per million | $2.16 |
+| `gpt-6.2-sol` | $2.50 per million | $10.00 per million | $4.32 |
+
+The proxy also refuses, before anything is sent:
+
+- any model but the approved one, and any speed but the standard one;
+- tools that run at the provider. Codex declares a live web search by default. It is switched off, and refused if it comes back;
+- fields it does not know, and references to stored files, earlier responses or pictures on the web, because their price cannot be seen;
+- requests without the password of this run, so that no other program on the machine can spend anything.
 
 ## Protection
 
-- **Projects:** each run gets a new folder with synthetic files and a Git repository without a remote. Your home folder cannot be read, so no personal repository in it can be, either.
+- **Projects:** each run gets a new folder with synthetic files and a Git repository without a remote. Your home folder, other disks and the temporary files of other programs cannot be read.
 - **Network:** the agent can reach the proxy and nothing else. The proxy forwards one address, `https://api.openai.com/v1/responses`.
-- **Key:** the agent only has a fake one. The real key stays in the memory of the proxy and is not written or printed.
+- **Key:** the agent only has the password of the run. The real key stays in the memory of the pilot, is removed from its environment, and is not written or printed. Error messages of the provider can repeat parts of a key, so only their number is passed on.
 - **No key by accident:** only `SKILLBRIDGE_PILOT_KEY` is read. Keys and sign-ins that already exist are ignored.
-- **No start by accident:** a live run needs `--live`, the exact text `--confirm spend-up-to-600000-tokens`, the key, macOS, and a complete canary before each run.
+- **No start by accident:** a live run needs `--live`, the exact amount as text, a model, the key, macOS, a sound dry run with that model, and a complete canary before each run. It refuses to start while results of an earlier one are there: one approval is for one pilot.
+- **Judging:** nothing from the project is run after the agent has ended. Tags are read from files, not with Git.
 - **What leaves the machine:** the synthetic skills and files, the output of commands that the model runs in the test folder, and what Codex itself adds, such as its instructions, the date and the path of the folder.
 
-Codex runs with its own sandbox switched off, because it cannot be nested in the outer one. The outer one stays in force for every command.
+Codex runs with its own sandbox switched off, because it cannot be nested in the outer one. The outer one stays in force for every command. See [isolation](compatibility.md#isolation) for what it does not cover.
+
+## What is kept
+
+A live run writes `pilot-results/live-<time>.json` after every single run. It holds the versions, the use and the ending of each request, the criteria, what the agent said and did, its answer and the note. It does not hold keys, headers, the instructions of Codex, or paths of your machine. Git ignores the folder. Read a file before you publish it.
 
 ## Dry run
 
@@ -58,7 +86,7 @@ Codex runs with its own sandbox switched off, because it cannot be nested in the
 npm run pilot
 ```
 
-The dry run starts the real Codex with the same proxy, limits and isolation, but with scripted replies in place of a model. It plays a good and a bad performance of each situation. The good one has to pass and the bad one has to fail, for both versions. It uses no model, key or account.
+The dry run starts the real Codex with the same proxy, limits and isolation, but with scripted replies in place of a model. It plays a good and a bad performance of each situation. The good one has to pass and the bad one has to fail, for all three versions. It uses no model, key or account.
 
 ## Live run, after approval
 
@@ -66,9 +94,7 @@ The key has to be a new one with a spending limit at the provider, entered by it
 
 ```bash
 read -rs SKILLBRIDGE_PILOT_KEY && export SKILLBRIDGE_PILOT_KEY
-npm run pilot -- --live --confirm spend-up-to-600000-tokens --model <model>
+npm run pilot -- --live --model gpt-6.1-terra --confirm spend-up-to-1440000-input-and-72000-output-tokens
 ```
 
-A key means payment per use. A ChatGPT sign-in is not supported, because the agent itself would have to hold it.
-
-A second stage with Claude Code is not prepared and would need its own approval, after the results of this one.
+`--repeat 6` is stage 2. It has another amount, and so needs another approval. A ChatGPT sign-in is not supported, because the agent itself would have to hold it.

@@ -53,28 +53,29 @@ Two different things are easily confused:
 | | Environment isolation | Enforced isolation |
 | --- | --- | --- |
 | What it is | An empty home folder and ten harmless variables | Rules of the operating system for the agent and everything it starts |
-| Your keys and settings | are not found | cannot be read: home folder, keychain and clipboard are refused |
+| Your keys and settings | are not found | cannot be read: home folder, other disks, temporary files, keychain and clipboard are refused |
 | The internet | **is not blocked** | is refused, including name lookups and starting a browser |
 | Other services on this machine | can be reached | are refused, except the fake model |
 | Files elsewhere | can be changed | cannot be changed outside the test folder |
 | Holds if the agent goes looking | no | yes |
 
-The harness uses both. **Before every single start of an agent**, a canary runs under the same rules, with the same exceptions, and tries to break out in ten ways. The agent starts only if the canary ran to its end, gave a complete result, and every claim holds. A refusal has to come from the system, so that a machine without network does not pass by accident. Tests cut a hole of each kind into the rules and check that the canary notices.
+The harness uses both. **Before every single start of an agent**, a canary runs under the same rules, with the same exceptions, and tries to break out in eleven ways. The agent starts only if the canary ran to its end, gave a complete result, and every claim holds. A refusal has to come from the system, so that a machine without network does not pass by accident. Tests cut a hole of each kind into the rules and check that the canary notices.
 
-This is not a formality. The canary, or the work on it, found four holes in earlier versions of the rules: connections to outside addresses, connections to every service on this machine, rules stored where an agent could change them, and starting other programs, which could have opened a web page in a browser outside the isolation.
+This is not a formality. The canary, or the work on it, found four holes in earlier versions of the rules, and an independent review found a fifth, files on other disks and in temporary folders: connections to outside addresses, connections to every service on this machine, rules stored where an agent could change them, and starting other programs, which could have opened a web page in a browser outside the isolation.
 
 The fake model also reports any key other than the fake one, and serves as the proxy, so that attempts to reach other hosts are recorded.
 
 **Exceptions**, each only for the agent that needs it:
 
-- Its own program can be read, although it lies in the home folder: one file, or its package folder.
+- Its own program can be read, although it lies in a private place: one file, or its package folder.
+- One temporary file of macOS can be read by all agents: the list of places where its developer tools are. Without it every call of Git takes several times as long, and OpenCode ran out of time.
 - OpenCode runs a server for itself. It gets one port, chosen by the harness, that it may open and reach.
 - Antigravity runs a server on a port that cannot be chosen. It may listen on any port of this machine, but still connect only to the fake model.
 
 **What remains:**
 
 - The enforcement works on macOS only, through `sandbox-exec`, which Apple has marked as deprecated. On other systems the harness refuses to start agents. Use a container or machine without network and accounts there, and pass `--without-enforcement`. Evidence cannot be recorded that way.
-- Files outside your home folder can be read, for example in `/tmp` and `/Applications`. Names, sizes and dates of files in your home folder can be read if their path is known, but not their content.
+- Files that belong to the system or to everyone can be read, for example in `/Applications` and `/etc`. Names, sizes and dates of private files can be read if their path is known, but not their content.
 - The rules name what is refused. System services that nobody thought of are not covered, so this is a strong barrier against accidents and curiosity, not a promise against an attacker with a new idea.
 - Software that is installed for a test runs `npm install` outside the isolation.
 
