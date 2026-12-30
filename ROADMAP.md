@@ -9,6 +9,8 @@ What comes next, in order. Nothing here has a date. If you want to work on somet
 3. **Bundle files from outside a skill's folder** when the skill links to them, with the links rewritten. This is the most common loss that is still only reported.
 4. **Publish on npm**, once the points above have shown nothing serious.
 
+5. **Publish the [playground](docs/playground.md)**, if the maintainer decides to. It works as a local preview: `npm run playground`.
+
 ## Good places to start
 
 - **Compare a platform file with its product's current documentation.** They were all checked on 2026-12-29 and they age. See [docs/adapters.md](docs/adapters.md).
@@ -21,7 +23,6 @@ What comes next, in order. Nothing here has a date. If you want to work on somet
 
 - Commands and subagent definitions that belong to a skill.
 - Project-specific tool names from a configuration file.
-- A [playground](docs/playground.md) in the browser. It is planned.
 - An optional rewrite with a model, which shows a diff for review and never applies it by itself.
 
 ## Not planned

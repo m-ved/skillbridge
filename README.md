@@ -20,6 +20,8 @@ Try it on any skill repository. There is nothing to install, and it changes noth
 npx github:m-ved/skillbridge inspect obra/superpowers/skills
 ```
 
+Prefer to see it? Clone this repository, run `npm ci` and `npm run playground`, and open the address that it prints. The [playground](docs/playground.md) shows the same in your browser, and nothing leaves your computer except the requests to GitHub.
+
 ## The problem
 
 A **skill** is a `SKILL.md` file that teaches a coding agent a task, such as "review my code" or "publish a release". Many agents read the same file format, so copying a skill from one to another looks like it works.

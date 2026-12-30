@@ -20,6 +20,7 @@ GitHub commit ┘   sources/  ir.js    ir.js   emit.js           compile.js
 | `src/disarm.js` | Keeps text from being run by hosts that execute commands while loading a skill. |
 | `src/compile.js` | Public operations, the report, and writing to disk. |
 | `src/cli.js`, `report.js`, `diff.js` | Terminal interface. |
+| `playground/`, `scripts/playground/` | A web page around the unchanged compiler, see [playground.md](playground.md). |
 | `scripts/compat/` | Checks converted skills in installed agents, see [compatibility.md](compatibility.md). |
 
 ## Intermediate representation

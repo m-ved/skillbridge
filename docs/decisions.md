@@ -2,6 +2,14 @@
 
 Newest first. Add an entry when a choice would otherwise look arbitrary to the next maintainer.
 
+## 18. The playground runs the compiler in the browser, and changes only its imports
+
+On a server, every repository that a stranger names would be processed on our machine, and `convert()` would read a local folder if the name of one was typed. In a browser there is nothing to read, to overload or to pay for.
+
+A bundler would have been the usual way. We copy the files instead and change nothing but the places of imports, because that is easy to check: a test compares every line with `src/`. The price is a few small browser versions of Node.js modules, which are tested against the originals with random input.
+
+The reader refuses more than the command line does. A result that silently lacks a file would be worse than none.
+
 ## 17. The pilot asks for its key and takes none from the environment
 
 The first plan was a variable that the pilot removes from its own environment at the start. That does not help. macOS keeps the variables that a program was started with, and any program of the same user can read them, also in our sandbox. We tried rules against it, up to refusing everything by default, and none worked. So the key is typed into the pilot, after everything that can fail for free.

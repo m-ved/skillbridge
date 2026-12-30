@@ -1,41 +1,42 @@
 # Playground
 
-**Status: plan, nothing built.** A web page where you enter a public repository, choose an agent, see what would change, and download the converted skills.
+A web page that shows what changes when a skill moves to another agent. Enter a public repository, choose agents, read the report and the differences, and download the converted skills.
 
-## Decision: the compiler runs in the visitor's browser
+**Status:** complete as a local preview. It is not published anywhere.
 
-There is no server. The page loads the existing compiler and runs it in a [web worker](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API).
+```bash
+npm ci
+npm run playground        # http://127.0.0.1:4173, for this computer only
+npm run playground:build  # only the files, in playground/dist
+```
+
+## The compiler runs in the visitor's browser
+
+There is no server, no account, no key and no statistics. The page runs the compiler in a [web worker](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API).
 
 | | In the browser (chosen) | On a server |
 | --- | --- | --- |
 | Untrusted repositories | Stay in one tab of the visitor who asked for them | All run on our machine |
 | Local files | There are none | `convert()` prefers a local path, so a typed `docs/assets` would read the folder of the server |
 | Abuse and costs | Nothing to overload or pay for | Needs limits, isolation, monitoring |
-| Hosting | Any static page | A machine that has `git` |
 
-### Why this is not a second conversion engine
+### It is not a second compiler
 
-The files in `src/` are copied by a build script that changes **only import lines**: `node:path`, `node:crypto`, `node:fs` and `yaml` point to browser versions, and `sources/` to a reader for GitHub. The script fails if any other line would differ. Nothing in `src/` is edited.
+`scripts/playground/build.js` copies `src/` and changes **only where imports point**: `node:path`, `node:crypto` and the like lead to small browser versions, `yaml` to the browser version of the locked dependency, and `sources/index.js` to a reader for GitHub. Only lines at the start of a file can be imports, every one has one allowed replacement, and the build stops at any other difference.
 
-A prototype confirmed it on 2026-12-30 in Chrome, against the command line at the same commits, with all nine targets:
+Tests convert the same Git commits in a real browser and with the command line, and compare the report and every file of the ZIP byte for byte. They need no network, because a local repository plays GitHub. To compare real repositories:
 
-| Collection | Skills | Converted files | Same report and files | Time |
+```bash
+node scripts/playground/live.js obra/superpowers/skills
+```
+
+Checked on 2026-12-30 with all nine targets, in Chrome on macOS:
+
+| Collection | Skills | Converted files | Same as the command line | Time |
 | --- | --- | --- | --- | --- |
-| obra/superpowers/skills | 15 | 864 | byte for byte | 2.4 s |
-| anthropics/skills/skills | 19 | 4,302 | byte for byte | 14 s |
-| garrytan/gstack | 69 | 7,679 | byte for byte | 46 s, 94 MB |
-
-Each took two requests to the GitHub API, which allows 60 an hour without an account. File contents come from `raw.githubusercontent.com`, which does not count towards that.
-
-## What the page does
-
-1. **Source.** `owner/repo`, with a folder and a ref if wanted, or a GitHub URL. Read by the existing `parseGitHubSource`. Three examples to click.
-2. **Targets.** One or more of the nine, with the label and folder of each platform file.
-3. **Overview.** Every skill with *ready* or *review* for each target, and the exact commit.
-4. **Skill.** Before and after, from the existing `unifiedDiff`, generated files, and the findings with their lines.
-5. **Download.** A ZIP with the folder layout of the command line and `conversion-report.json`, and the command that gives the same result.
-
-Not in the first version: private repositories, accounts, uploads, saved results, editing, statistics.
+| obra/superpowers/skills | 15 | 864 | yes | 2.3 s |
+| anthropics/skills/skills | 19 | 4,302 | yes | 4.7 s |
+| garrytan/gstack/guard | 1 | 27 | yes | 1.2 s |
 
 ## Untrusted repositories
 
@@ -43,40 +44,45 @@ A repository can contain anything, so everything in it is only ever data.
 
 | Risk | Measure |
 | --- | --- |
-| Code from a repository runs | Nothing is run, imported or evaluated. A content security policy allows scripts from the page itself only. |
-| Text from a skill becomes part of the page | It is inserted as text only. A test forbids `innerHTML` and its relatives. |
-| Hidden or reversing characters mislead the reader | Shown as visible codes by the existing `printable`. |
-| Data leaves the browser | The policy allows two addresses, `api.github.com` and `raw.githubusercontent.com`. No analytics, fonts or scripts of others, no tokens. |
-| A repository is huge, or built to be slow | At most 1,500 files and 25 MB, beside the limits of the compiler. The worker is stopped after 60 seconds or by a button. |
-| The content changes while it is read | The ref is resolved to a commit first, and only that commit is read. |
-| A dangerous path in the ZIP | Every name passes the existing `isValidName` and `unsafePath` again before it is written. |
-| A link starts something | A link can fill in the form. Only a click loads anything. |
-| "Ready" is taken for "safe" | The page says next to the download that this is not a malware scan, and lists scripts, warnings and restricted licenses. |
+| Code from a repository runs | Nothing is run, imported or evaluated. The content security policy allows scripts of the page only, and the browser refuses to turn text into markup or scripts. |
+| Text becomes part of the page | One function makes every element, and it can only insert text. A test forbids the alternatives. |
+| Hidden or reversing characters mislead the reader | They are shown as visible codes. In a file name they stop the ZIP. |
+| Data leaves the browser | The page and its worker can reach `api.github.com` and `raw.githubusercontent.com`, and nothing else. |
+| The answer of GitHub is wrong or cut off | Every file has to have the size and the hash that the commit lists. A list that is not complete gives no result. |
+| A license or manifest cannot be read | The compiler could go on without it. The page does not, because the result would look complete. |
+| A repository is huge, or built to be slow | See the limits below. |
+| A name leaves the folder of the ZIP | Every target, skill name and path is checked again when the ZIP is written. |
+| The command for a shell contains a name from the repository | There is a command only if the name needs no quotes in any shell. |
+| A link starts something | It only fills in the form. |
+| "Ready" is taken for "safe" | The page says next to the result that it is not. |
 
-**What remains:** a harmful skill is still harmful after a conversion. The visitor's browser contacts GitHub directly, so GitHub sees their address.
+| Limit | |
+| --- | --- |
+| Download | 1,500 files or 25 MB, 16 at a time, 20 seconds for each request, one new attempt |
+| List of files | 100,000 entries or 40 MB |
+| Result | 15,000 files or 100 MB in the ZIP |
+| Time | 90 seconds to check a repository, 30 seconds for any other task, and a Stop button |
+| Shown | 200 skills, 3,000 lines or 400,000 characters of a file. The download has everything. |
 
-## Files
+GitHub allows 60 requests an hour to visitors without an account, and one check needs two. File contents do not count.
 
-| New | Purpose | Lines, roughly |
-| --- | --- | --- |
-| `playground/index.html`, `style.css`, `app.js` | The page | 450 |
-| `playground/worker.js`, `github.js`, `zip.js` | Reader, limits and download | 200 |
-| `playground/shims/` | Browser versions of the four Node modules | 80 |
-| `scripts/playground.js` | Build and a local preview on 127.0.0.1 | 80 |
-| `test/playground.test.js` | See below | 200 |
+**What remains:** a harmful skill is still harmful after a conversion. The visitor's browser contacts GitHub directly, so GitHub sees their address. The limits bound the download and the result, not the memory of the browser.
 
-No new dependency. `package.json` gets one script. The package on npm would not contain the page, because `files` does not list it.
+## Parts
 
-## Steps
+| | |
+| --- | --- |
+| `playground/index.html`, `style.css`, `app.js`, `theme.js` | The page. `h()` in `app.js` is the only way to make an element. |
+| `playground/engine/` | The worker, its client, the reader for GitHub, the ZIP writer, and the limits |
+| `playground/engine/browser/` | Browser versions of the Node.js modules that the compiler imports |
+| `scripts/playground/` | Build, local preview, a driver for Chrome without dependencies, and the comparison over the network |
 
-1. **Engine.** Build script, browser modules, reader, worker. *Done when* the golden outputs and the three collections above are identical, and a test proves that only import lines differ.
-2. **Page.** Form, overview, diff, findings, with keyboard use, small screens, light and dark. *Done when* it works with a normal, a broken, a hostile and a too large repository.
-3. **Download and review.** ZIP, checked by unpacking it and comparing it with the command line. An independent review of the security table.
-4. **Publishing.** Separate, and only if the maintainer approves it.
+`test/playground.test.js` runs everywhere. `test/playground-browser.test.js` needs Chrome, Chromium or Edge and Node.js 22, and is skipped without them. `CHROME_PATH` chooses a browser.
 
-## Tests that decide
+Not tested: Firefox and Safari, screen readers with a person, and Chrome on other systems than macOS.
 
-- Browser modules give the same results as those of Node.js, with random input as well.
-- The built compiler gives the same golden files as `src/`.
-- A fixture with script tags, event handlers, reversing characters and `../` paths shows as text and never reaches the ZIP as a path.
-- Limits and the stop button end a run, and the page says why.
+## If it is ever published
+
+That is a separate decision of the maintainer. `playground/dist` can be put on any host for static files. A host that can send headers should add `frame-ancestors 'none'`, which a page cannot set for itself.
+
+Not planned for now: private repositories, uploads, editing, saved results.

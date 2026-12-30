@@ -2,6 +2,12 @@
 
 This project follows [Semantic Versioning](https://semver.org). Before 1.0, minor versions may contain breaking changes.
 
+## Unreleased
+
+### Added
+
+- `npm run playground`: a web page around the same compiler, for this computer. It shows reports and differences for public repositories and makes a ZIP. It is not part of the package and not published.
+
 ## 0.2.0 (2026-12-30, pre-release)
 
 ### Added
