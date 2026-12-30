@@ -6,7 +6,7 @@ For whoever continues this work, human or agent. Update it in the same commit as
 
 ## Where things stand
 
-- A [playground](docs/playground.md) runs the unchanged compiler in the browser. It works as a local preview on the branch `playground/plan` and is not published. Codex reviewed its security and Antigravity its use, and their findings were worked through. In a real browser it gives the same report and files as the command line, byte for byte.
+- A [playground](docs/playground.md) runs the unchanged compiler in the browser. It works as a local preview and is not published. A workflow for GitHub Pages is prepared, which runs only by hand. Codex reviewed its security and Antigravity its use, and their findings were worked through. In Chrome, Safari and Firefox it gives the same report and files as the command line, byte for byte.
 - The behaviour pilot was reworked in several rounds with Codex as the reviewer, see [docs/pilot.md](docs/pilot.md). The graders of sentences pass and fail only wording that they know, and leave the rest to a person. This was a review of the code, not a result: no live run has been made, and the maintainer has not approved one.
 - The compiler reads a folder or a pinned GitHub commit and writes skills for nine targets. The flow is in [docs/architecture.md](docs/architecture.md).
 - `writeExport` could be made to write outside its output folder by a program that passed malformed values. Codex reported it; it is fixed, see [decision 12](docs/decisions.md).

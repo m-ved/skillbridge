@@ -75,21 +75,23 @@ GitHub allows 60 requests an hour to visitors without an account, and one check 
 | `playground/index.html`, `style.css`, `app.js`, `theme.js` | The page. In `app.js`, everything with text is made by `h()`. |
 | `playground/engine/` | The worker, its client, the reader for GitHub, the ZIP writer, and the limits |
 | `playground/engine/browser/` | Browser versions of the Node.js modules that the compiler imports |
-| `scripts/playground/` | Build, local preview, a driver for Chrome without dependencies, and the comparison over the network |
+| `scripts/playground/` | Build, local preview, drivers for Chrome, Safari and Firefox without dependencies, and the comparison over the network |
 
 `npm test` runs the tests in a browser last and alone, because some others check how long something takes. `test/playground.test.js` runs everywhere. `test/playground-browser.test.js` needs Chrome, Chromium or Edge and Node.js 22, and is skipped without them. `CHROME_PATH` chooses a browser.
 
-CI runs both with Chrome on Linux, macOS and Windows. Not tested: Firefox and Safari, and screen readers with a person.
+CI runs both with Chrome on Linux, macOS and Windows. `test/playground-drivers.test.js` repeats the comparison, the rules for the network, the page and its layout in **Safari** on macOS and **Firefox** on Linux, with the drivers that belong to them. It asks a local stand-in for GitHub, and runs only where `PLAYGROUND_DRIVERS` names a browser, because Safari has to be allowed to be driven first. Those computers cannot take pictures of Safari, so its look was checked by hand with the WebKit of macOS.
+
+Not tested: phones and tablets themselves, only windows of their size, and screen readers with a person.
 
 ## Publishing
 
 **Not published.** That is a decision of the maintainer. The page would be at `https://m-ved.github.io/skillbridge/`, and it works below such an address: 121 files with 484 KB, no server, no costs on GitHub Pages for a public repository.
 
-[The workflow](../.github/workflows/playground.yml) runs only when somebody starts it by hand on `main`. It runs all tests first, with the comparison in a real browser, and publishes only what they passed. Merging or pushing never publishes.
+[The workflow](../.github/workflows/playground.yml) runs only when somebody starts it by hand on `main`. It runs all tests first, with the comparison in Chrome, and stops if there is no Chrome or a test fails. Merging or pushing never publishes.
 
 Before the first time:
 
-1. Try the page in Firefox and Safari. Only Chrome has been tested.
+1. Check that CI passed on `main`, with Safari and Firefox.
 2. In the settings of the repository, under **Pages**, choose **GitHub Actions** as the source.
 3. Under **Environments > github-pages**, add yourself as a required reviewer, so that every publication needs your approval.
 4. Start the workflow, open the address, and check one of the examples.

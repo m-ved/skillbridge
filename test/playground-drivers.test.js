@@ -69,18 +69,9 @@ for (const name of ['safari', 'firefox']) {
     t.diagnostic(page.version);
     const result = async () => JSON.parse(await page.until(`document.getElementById('result')?.textContent`, 60_000)), ask = (file, data) => page.go(`${site.url}${file}.html#${encodeURIComponent(JSON.stringify(data))}`);
 
-    // For a person to look at. The driver of Safari returns empty pictures on some
-    // computers, even of the simplest page, so the screen is photographed as well.
-    async function picture(what) {
-      if (!shots) return;
-      await page.screenshot(path.join(shots, `${name}-${what}.png`));
-      if (name === 'safari') execFileSync('screencapture', ['-x', path.join(shots, `${name}-${what}-screen.png`)]);
-    }
-    if (shots) {
-      await write(dist, { 'plain.html': '<!doctype html><title>plain</title><h1>A plain page</h1>' });
-      await page.go(`${site.url}plain.html`);
-      await picture('plain');
-    }
+    // For a person to look at. Not in Safari: on GitHub's computers its driver
+    // returns an empty picture even of a page with nothing but a heading.
+    const picture = async what => { if (shots && name !== 'safari') await page.screenshot(path.join(shots, `${name}-${what}.png`)); };
 
     await t.test('byte for byte', async t => {
       const sources = Object.keys(repositories), targets = [...TARGETS];
@@ -137,6 +128,8 @@ for (const name of ['safari', 'firefox']) {
         for (const [scheme, colour] of [['Dark', 'rgb(10, 15, 20)'], ['Light', 'rgb(246, 248, 250)']]) {
           await page.run(`document.querySelector('#theme [aria-label=' + arguments[0] + ']').click()`, scheme);
           assert.equal(await page.run('return getComputedStyle(document.body).backgroundColor'), colour);
+          // Buttons and ticks change slowly, so they are given a moment to arrive.
+          await page.until(`getComputedStyle(document.querySelector('#theme [aria-pressed=true]')).backgroundColor === getComputedStyle(document.querySelector('#form')).backgroundColor && [...document.querySelectorAll('.chip input:checked + span svg')].every(e => getComputedStyle(e).opacity === '1') && document.getAnimations().length === 0`, 5000);
         }
         assert.deepEqual(await page.run(`const boxes = [...document.querySelectorAll('#form button, #form .chip, #form legend, #source')].map(e => [e.innerText || e.id, e.getBoundingClientRect()]), found = document.documentElement.scrollWidth > innerWidth ? ['the page is too wide'] : []; for (const [i, [a, p]] of boxes.entries()) for (const [b, q] of boxes.slice(i + 1)) if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) found.push(a + ' / ' + b); return found;`), [], String(width));
         await picture(width);
