@@ -2,6 +2,12 @@
 
 Newest first. Add an entry when a choice would otherwise look arbitrary to the next maintainer.
 
+## 12. `writeExport` does not trust its caller
+
+Paths were checked while a skill was read, so `convert()` never produced a bad one. But `writeExport()` is a public function, and a malformed target, name or file path passed to it directly was written outside the output folder. Codex found this in a second review.
+
+Checks now sit where the danger is. All values are validated before anything touches the disk, and every write is confined to the staging folder a second time, independently. It is the only function that writes a skill; `scripts/verify-hosts.js` uses it as well.
+
 ## 11. A common word is renamed only when the text calls it a tool
 
 `Edit` may be a tool or the label of a button. "the `Edit` tool" is renamed; a lone `Edit` gets a note. For the same reason, two tools that share one name on the target are not renamed: "prefer `apply_patch` over `apply_patch`" says nothing. The result has more notes and fewer wrong sentences.

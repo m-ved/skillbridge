@@ -11,7 +11,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { convert, PLATFORMS } from '../src/index.js';
+import { convert, PLATFORMS, writeExport } from '../src/index.js';
 
 const EXAMPLE = fileURLToPath(new URL('../examples/claude-code/release-kit', import.meta.url));
 const MANUAL = 'ship-release', AUTOMATIC = 'write-notes';
@@ -56,14 +56,10 @@ async function verify(target, host) {
   try {
     const home = path.join(base, 'home'), project = path.join(base, 'project');
     await fs.mkdir(path.join(home, '.codex'), { recursive: true });
-    const { outputs } = await convert(EXAMPLE, { targets: [target] });
-    for (const { name, files } of outputs) {
-      for (const file of files) {
-        const place = path.join(project, PLATFORMS[target].skillDirs.project, name, file.path);
-        await fs.mkdir(path.dirname(place), { recursive: true });
-        await fs.writeFile(place, file.data);
-      }
-    }
+    const skills = path.join(project, PLATFORMS[target].skillDirs.project);
+    await fs.mkdir(path.dirname(skills), { recursive: true });
+    const exported = await writeExport(await convert(EXAMPLE, { targets: [target] }), path.join(base, 'export'));
+    await fs.rename(path.join(exported, target), skills);
     // Hosts look for skills from the repository root.
     await run(['git', 'init', '--quiet'], { cwd: project });
     const env = {

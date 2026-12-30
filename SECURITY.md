@@ -10,7 +10,7 @@ A skill is untrusted input twice: its files are read by SkillBridge, and its ins
 - It reads GitHub repositories over HTTPS from Git objects, without a checkout, submodules, hooks or filters.
 - It refuses symlinks, special files, paths that leave the skill or are unsafe on some systems, names that collide on macOS and Windows, and skills over 50 MiB, 1,000 files, or 1 MiB of `SKILL.md`.
 - It parses YAML strictly and limits alias expansion.
-- It writes only to a new folder that you choose, and never installs or overwrites.
+- It writes only to a new folder that you choose, and never installs or overwrites. The library function `writeExport` enforces this for any input, not only for the output of `convert`.
 - It disarms `` !`command` `` in skills from other agents, because Claude Code would run it while loading the skill.
 - It never transfers permission grants to another agent, and reports every restriction or hook that a target will not enforce.
 - It leaves out files that usually hold credentials, and masks recognised tokens in the report.

@@ -2,10 +2,11 @@
 import { readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { redact } from './analysis/security.js';
+import { redact, unsafePath } from './analysis/security.js';
 import { emit } from './emit.js';
-import { checkMetadata, parseSkill } from './format.js';
+import { checkMetadata, isValidName, parseSkill } from './format.js';
 import { discover, loadSkills } from './ir.js';
+import { isWithin, resolveInside } from './paths.js';
 import { TARGETS } from './platforms/index.js';
 import { openSource } from './sources/index.js';
 
@@ -117,32 +118,52 @@ export async function validate(input, { git } = {}) {
 }
 
 /**
+ * Turn outputs into a list of places to write. This is where trust begins:
+ * the caller may not have used convert(), so nothing about the values is known.
+ * Each value is read once, so that it cannot differ when it is used.
+ */
+function planWrites(outputs) {
+  const refuse = (what, value, why) => { throw new Error(`Cannot write the export: ${what} ${JSON.stringify(value) ?? String(value)} ${why}`); };
+  const plan = [];
+  for (const { target, name, files } of outputs) {
+    if (typeof target !== 'string' || !TARGETS.includes(target)) refuse('target', target, 'is not a supported target');
+    if (!isValidName(name)) refuse('name', name, 'is not a valid skill name');
+    if (unsafePath(name)) refuse('name', name, unsafePath(name));
+    for (const { path: file, data, executable } of files) {
+      if (typeof file !== 'string') refuse('path', file, 'is not text');
+      if (unsafePath(file)) refuse('path', file, unsafePath(file));
+      plan.push({ parts: [target, name, ...file.split('/')], data, mode: executable ? 0o755 : 0o644 });
+    }
+  }
+  return plan;
+}
+
+/**
  * Write an export to a new folder: <output>/<target>/<skill>/...
  *
  * Everything is staged next to the destination first, so a failure part-way
- * leaves nothing behind. An existing folder is never touched.
+ * leaves nothing behind. An existing folder is never touched, and nothing is
+ * written outside the output, whatever `outputs` contains.
  */
 export async function writeExport({ report, outputs }, output, { sourcePath } = {}) {
+  const plan = planWrites(outputs);
   const requested = path.resolve(output);
   const parent = await fs.realpath(path.dirname(requested)).catch(() => { throw new Error('The folder that should contain the output does not exist: ' + path.dirname(requested)); });
   const destination = path.join(parent, path.basename(requested));
   if (sourcePath) {
     const real = await fs.realpath(sourcePath).catch(() => null);
     const source = real && (await fs.stat(real)).isDirectory() ? real : real && path.dirname(real);
-    const within = (child, folder) => child === folder || child.startsWith(folder.endsWith(path.sep) ? folder : folder + path.sep);
-    if (source && (within(destination, source) || within(source, destination))) throw new Error('Output must not overlap the source: ' + output);
+    if (source && (isWithin(destination, source) || isWithin(source, destination))) throw new Error('Output must not overlap the source: ' + output);
   }
   if (await fs.lstat(destination).then(() => true, () => false)) throw new Error('Output already exists: ' + output);
 
   const staging = await fs.mkdtemp(path.join(parent, '.skillbridge-'));
   try {
-    for (const { target, name, files } of outputs) {
-      for (const file of files) {
-        const place = path.join(staging, target, name, ...file.path.split('/'));
-        await fs.mkdir(path.dirname(place), { recursive: true });
-        // Only the executable bit is kept; setuid and similar modes never are.
-        await fs.writeFile(place, file.data, { mode: file.executable ? 0o755 : 0o644, flag: 'wx' });
-      }
+    for (const { parts, data, mode } of plan) {
+      const place = resolveInside(staging, ...parts);
+      await fs.mkdir(path.dirname(place), { recursive: true });
+      // Only the executable bit is kept; setuid and similar modes never are.
+      await fs.writeFile(place, data, { mode, flag: 'wx' });
     }
     await fs.writeFile(path.join(staging, 'conversion-report.json'), JSON.stringify(report, null, 2) + '\n');
     await fs.chmod(staging, 0o755);

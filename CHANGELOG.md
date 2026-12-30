@@ -24,6 +24,10 @@ This project follows [Semantic Versioning](https://semver.org). Before 1.0, mino
 - A skill that was converted before keeps its notes, and its manual-only setting is recognised.
 - `validate` reports every problem, including fields outside the specification.
 
+### Security
+
+- `writeExport` refuses targets, names and file paths that would leave the output folder. Before, a program that passed its own values could write elsewhere. The command line was not affected.
+
 ### Fixed
 
 - The problems listed in [docs/audit-v0.1.md](docs/audit-v0.1.md).

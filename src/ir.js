@@ -98,6 +98,7 @@ export async function loadSkills(tree, { source = 'auto' } = {}) {
       skill.folder = folder;
       skill.name = isValidName(skill.attributes.name) ? skill.attributes.name : slugify(skill.attributes.name ?? folder);
       if (!skill.name) throw new Error('Skill has no usable name');
+      if (unsafePath(skill.name)) throw new Error(`Skill name "${skill.name}" ${unsafePath(skill.name)}`);
       names.set(dir, skill.name);
       parsed.push(skill);
     } catch (error) { failures.push({ path: file, error: error.message }); }
