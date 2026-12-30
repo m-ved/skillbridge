@@ -52,7 +52,7 @@ export async function openBrowser() {
   });
   const pages = [];
 
-  /** @param {{ github?: ReturnType<typeof fakeGitHub>, width?: number, height?: number, scheme?: 'light'|'dark' }} options without `github`, nothing outside this computer can be reached */
+  /** @param {{ github?: ReturnType<typeof fakeGitHub>, width?: number, height?: number, scheme?: 'light'|'dark' }} options without `github`, nothing outside this computer can be reached; 'live' lets requests to GitHub through */
   async function page(url, { github, width = 1280, height = 900, scheme = 'light' } = {}) {
     const target = await (await fetch(`http://${address}/json/new?about:blank`, { method: 'PUT' })).json(), socket = new WebSocket(target.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
@@ -63,6 +63,7 @@ export async function openBrowser() {
     async function paused({ requestId, request }, sessionId) {
       const { hostname, protocol } = new URL(request.url);
       if (hostname === '127.0.0.1' || protocol === 'blob:' || protocol === 'data:') return send('Fetch.continueRequest', { requestId }, sessionId);
+      if (github === 'live' && ['api.github.com', 'raw.githubusercontent.com'].includes(hostname)) return send('Fetch.continueRequest', { requestId }, sessionId);
       const known = ['api.github.com', 'raw.githubusercontent.com'].includes(hostname) && github;
       if (!known) { outside.push(request.url); return send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }, sessionId); }
       const { status, headers = {}, body = '' } = await github.answer(request.url);

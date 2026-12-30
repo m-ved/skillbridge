@@ -129,7 +129,7 @@ tbody th { font-weight: 550; }
 .diff .s { width: 1%; padding: 0 0 0 4px; user-select: none; }
 .diff .add { background: var(--add); } .diff .del { background: var(--del); } .diff .add.s { color: var(--add-mark); } .diff .del.s { color: var(--del-mark); }
 .diff .gap td { background: var(--raised); color: var(--muted); padding-block: 2px; font-size: 12px; } .diff .none { background: var(--raised); }
-.diff.split table { table-layout: fixed; min-width: 760px; } .diff.split .n { width: 48px; } .diff.split .s { width: 18px; }
+.diff.split table { table-layout: fixed; min-width: 760px; } .col-n { width: 48px; } .col-s { width: 18px; } .diff.split td:nth-child(4) { border-left: 1px solid var(--line); }
 .untouched { font-size: 14px; color: var(--muted); margin-top: 12px; overflow-wrap: anywhere; }
 .caution { display: flex; gap: 10px; padding: 14px 22px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); } .caution svg { margin-top: 3px; color: var(--warn); }
 
@@ -144,7 +144,7 @@ progress::-webkit-progress-bar { background: var(--raised); } progress::-webkit-
 
 .message { padding: 24px 22px; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 14px; } .message > svg { font-size: 22px; margin-top: 2px; color: var(--bad); } .message.calm > svg { color: var(--muted); }
 .message h2 { font-size: 18px; } .message p, .message pre { margin-top: 6px; color: var(--muted); max-width: 70ch; overflow-wrap: anywhere; } .message pre { white-space: pre-wrap; font: 13px/1.6 var(--mono); }
-.message .actions { margin-top: 16px; }
+.message .actions { margin-top: 16px; } .message p.or { margin-top: 22px; font-size: 14px; }
 .command { display: flex; gap: 10px; align-items: center; margin-top: 14px; background: var(--raised); border: 1px solid var(--line); border-radius: 9px; padding: 8px 8px 8px 14px; } .command code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 .how { padding-block: 46px 20px; } .how h2 { font-size: 21px; margin-bottom: 16px; }

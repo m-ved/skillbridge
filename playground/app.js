@@ -200,7 +200,7 @@ function showProblem({ code, message, data = {} }) {
   if (code === 'input') { $('results').replaceChildren(); return fieldError(`${message} Use owner/repo, owner/repo/folder@branch, or a link to github.com.`); }
   const { title, text, detail, actions = [retry], calm, cli } = known ?? { title: 'The skills could not be converted', text: message, actions: [retry, example] };
   say(title);
-  $('results').replaceChildren(h('div', { class: `card message${calm ? ' calm' : ''}` }, icon(calm ? 'info' : 'alert'), h('div', {}, h('h2', {}, title), h('p', {}, text), detail && h('pre', {}, detail), cli && commandLine(command()), h('div', { class: 'actions' }, actions))));
+  $('results').replaceChildren(h('div', { class: `card message${calm ? ' calm' : ''}` }, icon(calm ? 'info' : 'alert'), h('div', {}, h('h2', {}, title), h('p', {}, text), detail && h('pre', {}, detail), actions.length > 0 && h('div', { class: 'actions' }, actions), cli && command() && [h('p', { class: 'or' }, 'Or on the command line:'), commandLine(command())])));
 }
 function open(source) { $('source').value = source; check(source); }
 
@@ -240,7 +240,10 @@ function overview({ report, size }) {
     if (!shown.length) body.append(h('tr', {}, h('td', { colspan: report.targets.length + 1, class: 'muted' }, 'No skill matches.')));
   };
   fill();
-  state.refresh = fill;
+  state.refresh = () => { fill(); reveal(); };
+  // The table scrolls by itself. What is shown below should be visible in it.
+  const reveal = () => { const row = body.querySelector('[aria-pressed="true"]')?.closest('tr'); if (row && (row.offsetTop < box.scrollTop + 40 || row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight)) box.scrollTop = row.offsetTop - box.clientHeight / 2; };
+  requestAnimationFrame(reveal);
   const tools = report.skills.length > 6 && h('div', { class: 'tools' }, h('input', { type: 'search', placeholder: 'Find a skill', 'aria-label': 'Find a skill', oninput: event => { state.filter = event.target.value; fill(); } }), summary.review > 0 && h('label', {}, h('input', { type: 'checkbox', onchange: event => { state.review = event.target.checked; fill(); } }), 'Only what needs a review'));
   return h('div', { class: 'card' },
     h('div', { class: 'section-head' },
@@ -276,7 +279,7 @@ async function showDetail() {
   const files = h('section', {}, h('p', { class: 'muted' }, 'Comparing'));
   $('detail').replaceChildren(
     h('div', { class: 'section-head' },
-      h('div', {}, h('h2', {}, skill.name), h('p', { class: 'facts' }, h('span', {}, `Written for ${skill.detected.platform ? label(skill.detected.platform) : 'several agents'}`), h('span', {}, skill.license.id ? `License ${skill.license.id}` : 'No license found'), skill.license.restricted && h('span', { class: 'dot warn' }, icon('alert'), 'License may not allow sharing'))),
+      h('div', {}, h('h2', {}, skill.name), h('p', { class: 'facts' }, h('span', {}, skill.detected.platform === 'universal' ? 'Not written for one agent' : `Written for ${skill.detected.platform ? label(skill.detected.platform) : 'several agents'}`), h('span', {}, skill.license.id ? `License ${skill.license.id}` : 'No license found'), skill.license.restricted && h('span', { class: 'dot warn' }, icon('alert'), 'License may not allow sharing'))),
       h('div', { class: 'scroll-x' }, targets)),
     h('div', { class: 'detail-body' },
       h('section', {}, h('h3', {}, `What happens to it in ${label(state.target)}`), rows.length ? h('ul', { class: 'notes' }, rows) : h('p', { class: 'muted' }, 'Nothing has to change. The skill is copied as it is.')),
@@ -317,7 +320,9 @@ function split({ rows }) {
     while (rows[i]?.sign === '+') added.push(rows[i++]);
     for (let k = 0; k < Math.max(removed.length, added.length); k++) out.push(pair(removed[k], added[k]));
   }
-  return h('table', {}, h('tbody', {}, out));
+  // A fixed layout takes its widths from here, not from the first row, which can be a gap.
+  const columns = ['n', 's', '', 'n', 's', ''].map(name => h('col', { class: name && `col-${name}` }));
+  return h('table', {}, h('colgroup', {}, columns), h('tbody', {}, out));
 }
 function pair(left, right) {
   const side = (row, number) => row ? [h('td', { class: 'n' }, row[number]), h('td', { class: `s ${kind[row.sign]}` }, row.sign), h('td', { class: kind[row.sign] }, row.text)] : [h('td', { class: 'n none' }), h('td', { class: 's none' }), h('td', { class: 'none' })];
