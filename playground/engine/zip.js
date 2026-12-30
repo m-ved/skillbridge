@@ -16,8 +16,8 @@ async function deflate(data) {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-// These turn text around, so that a name can look like another one.
-const TURNING = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+// These hide something or turn text around, so that a name can look like another one.
+const UNSEEN = /[\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
 
 /**
  * The files of an export, with the folders that the command line writes. Every
@@ -42,7 +42,7 @@ export function exportFiles(outputs, report, limits = LIMITS) {
     for (const { path, data, executable } of content) {
       if (typeof path !== 'string' || !path) refuse('the path', path, 'it is not a name');
       if (unsafePath(path)) refuse('the path', path, unsafePath(path));
-      if (TURNING.test(path)) refuse('the path', path, 'it contains a sign that changes the direction of text');
+      if (UNSEEN.test(path)) refuse('the path', path, 'it contains a sign that cannot be seen');
       add(`${target}/${name}/${path}`, data, executable);
     }
   }

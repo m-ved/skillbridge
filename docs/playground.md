@@ -45,10 +45,10 @@ A repository can contain anything, so everything in it is only ever data.
 | Risk | Measure |
 | --- | --- |
 | Code from a repository runs | Nothing is run, imported or evaluated. The content security policy allows scripts of the page only, and the browser refuses to turn text into markup or scripts. |
-| Text becomes part of the page | One function makes every element, and it can only insert text. A test forbids the alternatives. |
-| Hidden or reversing characters mislead the reader | They are shown as visible codes. In a file name they stop the ZIP. |
+| Text becomes part of the page | One function makes every element that holds text, and it can only insert text. A test forbids the alternatives. |
+| Hidden or reversing characters mislead the reader | They are shown as visible codes. In a file name, signs that cannot be seen stop the ZIP. |
 | Data leaves the browser | The page and its worker can reach `api.github.com` and `raw.githubusercontent.com`, and nothing else. |
-| The answer of GitHub is wrong or cut off | Every file has to have the size and the hash that the commit lists. A list that is not complete gives no result. |
+| The answer of GitHub is wrong or cut off | Every file has to have the size that the commit lists, and its hash, which a browser can compute on `https` and on this computer. A list that is not complete gives no result. |
 | A license or manifest cannot be read | The compiler could go on without it. The page does not, because the result would look complete. |
 | A repository is huge, or built to be slow | See the limits below. |
 | A name leaves the folder of the ZIP | Every target, skill name and path is checked again when the ZIP is written. |
@@ -58,13 +58,13 @@ A repository can contain anything, so everything in it is only ever data.
 
 | Limit | |
 | --- | --- |
-| Download | 1,500 files or 25 MB, 16 at a time, 20 seconds for each request, one new attempt |
+| Download | 1,500 files or 25 MB, 16 at a time, 20 seconds for each request, one new attempt after a failure |
 | List of files | 100,000 entries or 40 MB |
-| Result | 15,000 files or 100 MB in the ZIP |
+| Result | 15,000 files or 100 MB before they are packed |
 | Time | 90 seconds to check a repository, 30 seconds for any other task, and a Stop button |
-| Shown | 200 skills, 3,000 lines or 400,000 characters of a file. The download has everything. |
+| Shown | 200 skills, about 3,000 lines or 400,000 characters of a file. The download has everything. |
 
-GitHub allows 60 requests an hour to visitors without an account, and one check needs two. File contents do not count.
+GitHub allows 60 requests an hour to visitors without an account, and one check needs two, or more if one fails. File contents do not count.
 
 **What remains:** a harmful skill is still harmful after a conversion. The visitor's browser contacts GitHub directly, so GitHub sees their address. The limits bound the download and the result, not the memory of the browser.
 
@@ -72,7 +72,7 @@ GitHub allows 60 requests an hour to visitors without an account, and one check 
 
 | | |
 | --- | --- |
-| `playground/index.html`, `style.css`, `app.js`, `theme.js` | The page. `h()` in `app.js` is the only way to make an element. |
+| `playground/index.html`, `style.css`, `app.js`, `theme.js` | The page. In `app.js`, everything with text is made by `h()`. |
 | `playground/engine/` | The worker, its client, the reader for GitHub, the ZIP writer, and the limits |
 | `playground/engine/browser/` | Browser versions of the Node.js modules that the compiler imports |
 | `scripts/playground/` | Build, local preview, a driver for Chrome without dependencies, and the comparison over the network |

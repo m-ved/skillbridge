@@ -118,7 +118,7 @@ test('the first visit shows an example without any network, and tells the main s
 });
 
 test('checking a repository: overview, details, other agents, both layouts, and the command', { skip }, async t => {
-  const { dir } = await repository(t, Object.fromEntries(['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta'].map((name, i) => [`skills/${name}/SKILL.md`, skillText(i ? 'Use AskUserQuestion.' : 'Look into .cursor/rules.', i ? '' : 'disable-model-invocation: true', name)])));
+  const { dir } = await repository(t, Object.fromEntries(['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta'].map((name, i) => [`skills/${name}/SKILL.md`, skillText(i ? 'Use AskUserQuestion.' : 'Look into .cursor/rules. Use AskUserQuestion.', i ? '' : 'disable-model-invocation: true', name)]).concat([['skills/alpha/more.md', 'See .cursor/rules'], ['LICENSE', 'MIT']])));
   const page = await visit('o/r/skills@main', fakeGitHub({ 'o/r': dir })), rows = () => page.run(`document.querySelectorAll('tbody th[scope=row]').length`);
   assert.equal(await text(page, '#results h2'), 'o/r/skills');
   assert.equal(await rows(), 7);
@@ -127,7 +127,11 @@ test('checking a repository: overview, details, other agents, both layouts, and 
 
   // What needs a review comes first, although it is the last by name.
   assert.deepEqual(await page.run(`[...document.querySelectorAll('tbody tr:first-child th, #detail h2')].map(e => e.innerText)`), ['alpha', 'alpha']);
-  assert.match(await page.run(`document.querySelector('#detail .attention a').href`), new RegExp(`^https://github\\.com/o/r/blob/${git(dir, 'rev-parse', 'HEAD')}/skills/alpha/SKILL\\.md\\?plain=1#L\\d+$`));
+  // A finding in SKILL.md leads to its line in the comparison, one in another file to GitHub.
+  await page.run(`document.querySelector('#detail .attention button.link').click()`);
+  await page.until(`document.activeElement.matches('tr.found') && document.activeElement.innerText.includes('.cursor/rules')`);
+  await press(page, 'Changes');
+  assert.match(await page.run(`document.querySelector('#detail .attention a').href`), new RegExp(`^https://github\\.com/o/r/blob/${git(dir, 'rev-parse', 'HEAD')}/skills/alpha/more\\.md\\?plain=1#L1$`));
 
   await page.run(`const s = document.querySelector('input[type=search]'); s.value = 'eta'; s.dispatchEvent(new Event('input'))`);
   assert.equal(await rows(), 3, 'beta, zeta and eta');
@@ -265,6 +269,17 @@ test('the page never shows or packs another choice than the one that is made', {
   await enter(page, 'o/r', `document.querySelector('.working')`);
   await page.run(`document.querySelector('input[value=pi]').click(); document.querySelector('input[value=cursor]').click()`);
   await page.until(`${heads} === 'Skill,Codex,OpenCode,Pi'`);
+  await page.until(`document.getElementById('go').innerText === 'Check' && !document.getElementById('results').inert`);
+  // The last agent stays, so there is always a result that fits.
+  await page.run(`for (const input of document.querySelectorAll('input[name=target]:checked')) input.click()`);
+  assert.deepEqual(await page.run(`[document.querySelectorAll('input[name=target]:checked').length, document.getElementById('targets-error').innerText]`), [1, 'At least one agent has to stay chosen.']);
+  await page.until(`${heads} === 'Skill,Pi' && !document.getElementById('results').inert`);
+  // While a new choice is worked on, the old result cannot be downloaded.
+  assert.equal(await page.run(`document.querySelector('input[value=codex]').click(); document.getElementById('results').inert`), true);
+  await page.until(`!document.getElementById('results').inert`);
+  // A control that is gone when its work is done.
+  await page.run(`[...document.querySelectorAll('button')].find(b => b.innerText === 'Whole file').click(); document.querySelector('#examples button').click()`);
+  await page.until(`/example/i.test(document.querySelector('#results h2')?.innerText) && document.querySelector('#detail .file')`);
   // Several tasks at once each get the answer to their own question.
   const answers = await page.run(`(async () => {
     const { Engine } = await import('./engine/client.js'), engine = new Engine();
@@ -303,8 +318,9 @@ test('a way out of a problem leads to the same version', { skip }, async t => {
   assert.match(await text(page, '.message'), /a \(1 skill\)/);
   await press(page, 'a (1 skill)');
   await page.until(`document.querySelector('#detail .file, #detail .untouched')`);
-  assert.deepEqual(asked(), ['v1', 'v1', 'v1']);
-  assert.equal(await page.run(`document.getElementById('source').value`), 'o/r/a@v1');
+  const commit = git(dir, 'rev-parse', 'v1');
+  assert.deepEqual(asked(), ['v1', commit, commit]);
+  assert.equal(await page.run(`document.getElementById('source').value`), `o/r/a@${commit}`);
   clean(page);
 });
 
@@ -335,12 +351,19 @@ test('it fits a phone, follows the system colours, and can be used without a mou
     assert.equal(await page.run(`[...document.querySelectorAll('header button, header a, #form button, .actions button')].filter(b => b.offsetParent && (b.getBoundingClientRect().right > innerWidth + 1 || b.getBoundingClientRect().left < 0)).length`), 0, `something is cut off at ${width}`);
     assert.equal(await page.run('getComputedStyle(document.body).backgroundColor'), scheme === 'dark' ? 'rgb(10, 15, 20)' : 'rgb(246, 248, 250)');
     // Everything that can be used has a name, and is a real control.
-    assert.equal(await page.run(`[...document.querySelectorAll('button, input, a')].filter(e => !(e.getAttribute('aria-label') || e.innerText?.trim() || e.labels?.length)).length`), 0);
+    assert.equal(await page.run(`[...document.querySelectorAll('button, input, a')].filter(e => !(e.getAttribute('aria-label') || e.textContent.trim() || e.labels?.length)).length`), 0);
     if (width < 700) assert.deepEqual(await page.run(`[...document.querySelectorAll('button:not(.link), .chip')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 40).map(b => b.innerText)`), [], 'large enough for a finger');
     clean(page);
     await page.close();
   }
   const page = await visit(null);
+  // The choice of a wide window is not kept where there is no room for it.
+  await press(page, 'Side by side');
+  await page.until(`document.querySelector('.diff.split')`);
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
+  await page.until(`!document.querySelector('.diff.split') && document.querySelector('.diff')`);
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await page.until(`document.querySelector('.diff.split')`);
   await page.run(`document.querySelector('#theme [aria-label=Dark]').click()`);
   assert.equal(await page.run('getComputedStyle(document.body).backgroundColor'), 'rgb(10, 15, 20)');
   assert.equal(await page.run(`document.querySelector('#theme [aria-label=Dark]').getAttribute('aria-pressed')`), 'true');

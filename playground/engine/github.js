@@ -92,14 +92,14 @@ export async function openRepository(source, { fetch = globalThis.fetch, limits 
     entries.set(path, { path, type: mode === '120000' ? 'symlink' : mode.startsWith('100') ? 'file' : 'other', bytes: Number.isSafeInteger(size) && size >= 0 ? size : 0, executable: mode === '100755' });
     objects.set(path, sha);
   }
-  if (root && ![...entries.keys()].some(file => file.startsWith(root + '/'))) throw new Problem('no-folder', `No folder "${root}" in ${name}`, { name, ref, folder: root });
+  if (root && ![...entries.keys()].some(file => file.startsWith(root + '/'))) throw new Problem('no-folder', `No folder "${root}" in ${name}`, { name, commit, folder: root });
 
   const cache = new Map();
   let files = 0, bytes = 0, done = 0, doneBytes = 0, planned = 0, plannedBytes = 0;
   async function load(path) {
     const entry = entries.get(path), { bytes: size } = entry;
     if (tree.failure) throw tree.failure;
-    if (++files > limits.files || (bytes += size) > limits.bytes) throw new Problem('too-large', `More than ${limits.files} files or ${megabytes(limits.bytes)} would be needed.`, { name, ref, folders: [] });
+    if (++files > limits.files || (bytes += size) > limits.bytes) throw new Problem('too-large', `More than ${limits.files} files or ${megabytes(limits.bytes)} would be needed.`, { name, commit, folders: [] });
     const wrong = () => new Problem('changed', `GitHub sent something else than the listed content of ${path}.`, { path });
     const { status, body } = await request(`${RAW}/${owner}/${repo}/${commit}/${encode(path)}`, { most: size, tooLarge: wrong });
     if (status !== 200) throw failed(status, `for ${path}`);
@@ -129,7 +129,7 @@ export async function openRepository(source, { fetch = globalThis.fetch, limits 
     const parents = new Set(folders.flatMap(dir => [dir, dir.split('/').slice(0, -1).join('/')]).filter(dir => dir && dir !== root));
     const fits = [...parents].map(folder => ({ folder, skills: folders.filter(d => d === folder || d.startsWith(folder + '/')).length, files: wanted.filter(e => e.path.startsWith(folder + '/')) }))
       .filter(c => c.files.length <= limits.files && size(c.files) <= limits.bytes).sort((a, b) => b.skills - a.skills || (a.folder < b.folder ? -1 : 1));
-    throw new Problem('too-large', `The skills in this repository total ${wanted.length.toLocaleString('en')} files (${megabytes(size(wanted))}). The limit in the browser is ${limits.files.toLocaleString('en')} files or ${megabytes(limits.bytes)}.`, { name, ref, total: fits.length, folders: fits.slice(0, 60).map(({ folder, skills }) => ({ folder, skills })) });
+    throw new Problem('too-large', `The skills in this repository total ${wanted.length.toLocaleString('en')} files (${megabytes(size(wanted))}). The limit in the browser is ${limits.files.toLocaleString('en')} files or ${megabytes(limits.bytes)}.`, { name, commit, total: fits.length, folders: fits.slice(0, 60).map(({ folder, skills }) => ({ folder, skills })) });
   }
   planned = wanted.length;
   plannedBytes = size(wanted);

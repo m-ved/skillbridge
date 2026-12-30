@@ -104,6 +104,8 @@ button.link { border: 0; background: none; padding: 0; color: var(--accent); tex
 .tools input[type="search"] { height: 34px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--bg); font-size: 14px; width: 220px; max-width: 100%; }
 .tools label { display: inline-flex; gap: 7px; align-items: center; }
 .table { overflow: auto; max-height: 460px; border-top: 1px solid var(--line); }
+.cue { position: relative; } .cue::before, .cue::after { content: ""; position: absolute; z-index: 4; pointer-events: none; opacity: 0; transition: opacity 120ms; } .cue::before { inset: auto 0 0; height: 34px; background: linear-gradient(to top, var(--surface), transparent); } .cue::after { inset: 0 0 0 auto; width: 34px; background: linear-gradient(to left, var(--surface), transparent); } .cue.below::before, .cue.right::after { opacity: 1; }
+[aria-busy="true"] .card { opacity: 0.6; transition: opacity 120ms 150ms; }
 table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 14px; }
 th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 tr:last-child > * { border-bottom: 0; }
@@ -138,7 +140,8 @@ details { border-top: 1px solid var(--line); padding-top: 10px; } summary { curs
 .diff .n { width: 1%; min-width: 46px; text-align: right; color: var(--muted); user-select: none; padding: 0 8px 0 12px; white-space: nowrap; }
 .diff .s { width: 1%; padding: 0 0 0 4px; user-select: none; }
 .diff .add { background: var(--add); } .diff .del { background: var(--del); } .diff .add.s { color: var(--add-mark); } .diff .del.s { color: var(--del-mark); }
-.diff .gap td { background: var(--raised); color: var(--muted); padding-block: 2px; font-size: 12px; } .diff .none { background: var(--raised); }
+.diff .gap td { background: var(--raised); color: var(--muted); padding-block: 2px; font-size: 12px; } .diff .found td { box-shadow: inset 0 1px var(--accent), inset 0 -1px var(--accent); } .diff .found:focus { outline: none; }
+.diff .none { background: var(--raised); }
 .diff.split table { table-layout: fixed; min-width: 760px; } .col-n { width: 48px; } .col-s { width: 18px; } .diff.split td:nth-child(4) { border-left: 1px solid var(--line); }
 .untouched { font-size: 14px; color: var(--muted); margin-top: 12px; overflow-wrap: anywhere; }
 .caution { display: flex; gap: 10px; padding: 14px 22px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); } .caution svg { margin-top: 3px; color: var(--warn); }
@@ -155,7 +158,7 @@ progress::-webkit-progress-bar { background: var(--raised); } progress::-webkit-
 
 .message { padding: 24px 22px; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 14px; } .message > svg { font-size: 22px; margin-top: 2px; color: var(--bad); } .message.calm > svg { color: var(--muted); }
 .message h2 { font-size: 18px; } .message p, .message pre { margin-top: 6px; color: var(--muted); max-width: 70ch; overflow-wrap: anywhere; } .message pre { white-space: pre-wrap; font: 13px/1.6 var(--mono); }
-.message .actions { margin-top: 16px; } .message p.or { margin-top: 22px; font-size: 14px; }
+.message .actions { margin-top: 16px; } .actions .or { flex: 1 0 100%; margin: 4px 0 0; } .actions .field-error { flex: 1 0 100%; margin: 0; } .message p.or { margin-top: 22px; font-size: 14px; }
 .command { display: flex; gap: 10px; align-items: center; margin-top: 14px; background: var(--raised); border: 1px solid var(--line); border-radius: 9px; padding: 8px 8px 8px 14px; } .command code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 .how { padding-block: 46px 20px; } .how h2 { font-size: 21px; margin-bottom: 16px; }
@@ -168,7 +171,7 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8p
 @media (max-width: 720px) {
   .tag { display: none; }
   /* Each skill becomes a block, so that no agent is out of sight. */
-  .table { max-height: none; } .table thead { position: absolute; clip-path: inset(50%); } .table table, .table tbody { display: block; }
+  .table { max-height: 480px; } .table thead { position: absolute; clip-path: inset(50%); } .table table, .table tbody { display: block; }
   .table tr { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--line); } .table tr:last-child { border: 0; } .table th, .table td { border: 0; padding: 0; } .table tbody th { flex: 1 0 100%; max-width: none; position: static; padding: 0; white-space: normal; overflow-wrap: anywhere; }
   .agent { display: inline; } .agent::after { content: ":"; } .side { justify-items: start; } .layout { display: none; }
   .shell { width: calc(100% - 28px); } .top nav { gap: 14px; } .top nav a[href="#how"] { display: none; } .hero { padding-block: 18px 24px; } .scene { padding: 10px 14px; } .hero p { font-size: 16px; }

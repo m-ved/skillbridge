@@ -20,7 +20,9 @@ const BROWSER = Object.freeze({
   'node:fs/promises': 'browser/fs.js', 'node:os': 'browser/none.js', 'node:path': 'browser/path.js', 'node:util': 'browser/none.js', yaml: 'yaml/index.js'
 });
 const REPLACED = new Set(['sources/index.js']), UNUSED = new Set(['cli.js']);
-const IMPORT = /^((?:import|export) [^'"]*? from |import )'([^']+)';$/;
+// Exactly the forms that the compiler uses. A looser pattern would also match pieces of other code.
+const NAMES = String.raw`\{ [\w$]+(?: as [\w$]+)?(?:, [\w$]+(?: as [\w$]+)?)* \}`;
+const IMPORT = new RegExp(`^((?:import (?:[\\w$]+|${NAMES}|[\\w$]+, ${NAMES}|\\* as [\\w$]+)|export ${NAMES}) from |import )'([^'\\\\]+)';$`);
 
 /** Where an import has to point instead, seen from a file of the compiler. */
 function replacement(name, file) {

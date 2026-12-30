@@ -50,7 +50,9 @@ const say = text => { $('status').textContent = text; };
 
 const engine = new Engine();
 const state = { targets: new Set(['codex', 'cursor', 'opencode']), source: null, data: null, skill: null, target: null, split: false, whole: false, filter: '', review: false, run: 0, files: null };
-const chosen = () => TARGETS.filter(t => state.targets.has(t));
+// The one that needs an explanation comes last, everywhere.
+const ORDER = [...TARGETS.filter(t => t !== 'universal'), 'universal'], chosen = () => ORDER.filter(t => state.targets.has(t));
+const narrow = matchMedia('(max-width: 720px)');
 
 // ---- Form
 
@@ -65,9 +67,15 @@ function setBusy(busy) {
 
 function buildForm() {
   $('examples').append(...EXAMPLES.map(({ label: text, source, title }) => button(text, null, () => { $('source').value = source ?? ''; check(source); }, { class: 'quiet', title, 'aria-pressed': 'false' })));
-  // The target that most agents can read comes last, because it explains itself least.
-  $('targets').append(...[...TARGETS.filter(t => t !== 'universal'), 'universal'].map(target => h('label', { class: 'chip', title: `Folder ${PLATFORMS[target].skillDirs.project}` },
-    h('input', { type: 'checkbox', name: 'target', value: target, checked: state.targets.has(target), onchange: event => { if (event.target.checked) state.targets.add(target); else state.targets.delete(target); targetsChanged(); } }), h('span', {}, icon('check'), label(target)))));
+  $('targets').append(...ORDER.map(target => h('label', { class: 'chip', title: `Folder ${PLATFORMS[target].skillDirs.project}` },
+    h('input', { type: 'checkbox', name: 'target', value: target, checked: state.targets.has(target), onchange: event => {
+      if (event.target.checked) state.targets.add(target); else state.targets.delete(target);
+      // Without any agent there is no result, and an old one would be left standing.
+      const none = !state.targets.size;
+      if (none) { state.targets.add(target); event.target.checked = true; }
+      $('targets-error').textContent = none ? 'At least one agent has to stay chosen.' : '';
+      if (!none) targetsChanged();
+    } }), h('span', {}, icon('check'), label(target)))));
   $('form').addEventListener('submit', event => {
     event.preventDefault();
     if (state.busy) return stop();
@@ -114,8 +122,8 @@ function showProgress() {
 async function check(source, { quietly = false } = {}) {
   fieldError('');
   EXAMPLES.forEach((example, i) => $('examples').children[i].setAttribute('aria-pressed', String(example.source === source)));
-  if (!chosen().length) return targetsChanged();
   const run = ++state.run, started = performance.now(), targets = chosen();
+  $('results').inert = false;
   Object.assign(state, { source, data: null, skill: null, target: null, filter: '', review: false, files: null });
   setBusy(true);
   const onProgress = showProgress();
@@ -127,16 +135,17 @@ async function check(source, { quietly = false } = {}) {
     showResult(data);
     if (!quietly) $('results').scrollIntoView({ block: 'start' });
     // Somebody may have chosen other agents in the meantime.
-    if (chosen().join() !== targets.join()) await targetsChanged();
+    if (chosen().join() !== targets.join()) { setBusy(false); await targetsChanged(); }
   } catch (problem) { if (run === state.run) showProblem(problem); } finally { if (run === state.run) setBusy(false); }
 }
 function stop() { engine.stop(); }
 
 async function targetsChanged() {
-  $('targets-error').textContent = chosen().length ? '' : 'Choose at least one agent.';
-  if (!chosen().length || !state.data) return;
+  if (!state.data) return;
   const run = ++state.run;
+  // What is shown belongs to the former choice, so it cannot be used until the new one is there.
   $('results').setAttribute('aria-busy', 'true');
+  $('results').inert = true;
   if ($('updating')) $('updating').textContent = 'Updating';
   try {
     const data = await engine.run('convert', { targets: chosen() });
@@ -144,6 +153,7 @@ async function targetsChanged() {
     if (location.hash) remember();
     showResult(data);
   } catch (problem) { if (run === state.run) showProblem(problem); }
+  if (run === state.run) $('results').inert = false;
 }
 
 /** A link that fills in this form again. It never starts anything by itself. */
@@ -188,14 +198,14 @@ const commandLine = text => text && h('div', { class: 'command' }, h('code', {},
 /** The first folders, and the others on request. */
 function folders({ name, folders: list = [], total = list.length }, at) {
   const make = ({ folder, skills }) => button(`${folder} (${count(skills, 'skill')})`, null, () => open(`${name}/${folder}${at}`)), first = list.slice(0, 6).map(make);
-  if (list.length > 6) first.push(button(`Show ${list.length < total ? `${list.length - 6} more of ${total}` : `all ${total}`}`, null, event => event.currentTarget.replaceWith(...list.slice(6).map(make)), { class: 'link' }));
+  if (list.length > 6) first.push(button(`Show ${list.length - 6} more (${list.length} of ${total})`, null, event => event.currentTarget.replaceWith(...list.slice(6).map(make), list.length < total ? h('p', { class: 'or' }, `These are ${list.length} of ${total} folders. You can enter any other one above.`) : ''), { class: 'link' }));
   return first;
 }
 
 function showProblem({ code, message, data = {} }) {
   state.data = null;
   // A way to go on must not silently lead to another version.
-  const at = data.ref ? '@' + data.ref : '';
+  const at = data.commit ? '@' + data.commit : '';
   const retry = button('Try again', null, () => check(state.source)), example = button('Show the built-in example', null, () => { $('source').value = ''; check(null); });
   const known = {
     stopped: { title: 'Check stopped', text: 'No files were converted. Change the repository or the agents above, or try again.', actions: [retry, example], calm: true },
@@ -249,13 +259,15 @@ function overview({ report, refusal }) {
   const text = command(), body = h('tbody', {}), amount = h('span', { class: 'muted', 'aria-live': 'polite' }), pills = new Map();
   const box = h('div', { class: 'table', tabindex: 0, role: 'region', 'aria-label': 'Compatibility of each skill' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Skill'), report.targets.map(t => h('th', { scope: 'col' }, label(t))))), body));
   const wide = (...content) => h('tr', { class: 'wide' }, h('td', { colspan: report.targets.length + 1, class: 'muted' }, ...content));
-  const mark = () => { for (const [key, pill] of pills) pill.setAttribute('aria-pressed', String(key === state.skill + ' ' + state.target)); };
+  let marked = null;
+  const mark = () => { marked?.setAttribute('aria-pressed', 'false'); marked = pills.get(state.skill + ' ' + state.target) ?? null; marked?.setAttribute('aria-pressed', 'true'); };
+  const cue = h('div', { class: 'cue' }, box), shade = () => { cue.classList.toggle('below', box.scrollTop + box.clientHeight < box.scrollHeight - 2); cue.classList.toggle('right', box.scrollLeft + box.clientWidth < box.scrollWidth - 2); };
   const fill = () => {
     const shown = state.skills.filter(s => s.name.includes(state.filter.trim().toLowerCase()) && (!state.review || s.outputs.some(o => o.status === 'review')));
     pills.clear();
     body.replaceChildren(...shown.slice(0, LIMITS.shownSkills).map(skill => h('tr', {}, h('th', { scope: 'row', title: skill.path }, skill.name), skill.outputs.map(output => {
       const found = warnings(skill, output), ok = output.status === 'ready', status = ok ? 'Ready' : `${found} to review`;
-      const pill = button([h('span', { class: 'agent' }, label(output.target)), status], ok ? 'check' : 'alert', () => select(skill.name, output.target), { class: `pill ${ok ? 'ok' : 'warn'}`, 'aria-label': `${skill.name} for ${label(output.target)}: ${status}` });
+      const pill = button([h('span', { class: 'agent' }, label(output.target)), status], ok ? 'check' : 'alert', () => select(skill.name, output.target), { class: `pill ${ok ? 'ok' : 'warn'}`, 'aria-pressed': 'false', 'aria-label': `${skill.name} for ${label(output.target)}: ${status}` });
       pills.set(skill.name + ' ' + output.target, pill);
       return h('td', {}, pill);
     }))));
@@ -263,7 +275,11 @@ function overview({ report, refusal }) {
     if (!shown.length) body.append(wide('No skill matches.'));
     amount.textContent = shown.length === state.skills.length ? count(shown.length, 'skill') : `${shown.length} of ${count(state.skills.length, 'skill')}`;
     mark();
+    shade();
   };
+  // Shades show that there is more in a direction.
+  box.addEventListener('scroll', shade, { passive: true });
+  new ResizeObserver(shade).observe(box);
   fill();
   state.mark = mark;
   state.toTable = () => { const pill = pills.get(state.skill + ' ' + state.target); (pill ?? box).focus(); };
@@ -273,7 +289,7 @@ function overview({ report, refusal }) {
       h('div', {}, h('h2', {}, heading), h('p', { class: 'muted' }, origin),
         h('p', { class: 'counts' }, h('span', {}, h('b', {}, summary.skills), summary.skills === 1 ? ' skill' : ' skills'), h('span', { class: 'dot ok' }, icon('check'), `${summary.ready} ready`), summary.review > 0 && h('span', { class: 'dot warn' }, icon('alert'), `${summary.review} to review`), summary.failed > 0 && h('span', { class: 'dot bad' }, icon('alert'), `${summary.failed} not converted`), h('span', { id: 'updating', class: 'muted' }))),
       h('div', { class: 'actions' }, total > 0 && !refusal && button('Download all (ZIP)', 'download', event => download(event.currentTarget)), text && button('Copy command', 'copy', event => copy(text, event.currentTarget)), !isExample && button('Copy link', 'link', event => copy(location.href, event.currentTarget)))),
-    bar, tools, total > 0 && box,
+    bar, tools, total > 0 && cue,
     refusal && note('alert', `There is no ZIP for this result. ${clip(refusal.message)}${refusal.code === 'output' ? ' Choose fewer agents or a smaller folder.' : ''}`),
     failures.length > 0 && h('div', { class: 'detail-body' }, h('h3', {}, 'Not converted'), h('ul', { class: 'notes' }, failures.slice(0, 50).map(f => h('li', { class: 'warn' }, icon('alert'), h('p', {}, clip(f.error), h('small', {}, clip(f.path))))), failures.length > 50 && h('li', {}, h('span', {}), h('p', {}, `And ${failures.length - 50} more. The report in the ZIP has all of them.`)))),
     note('shield', 'Ready means that no known problem was found, not that a skill is safe. Read it before you give it to an agent.'));
@@ -296,21 +312,37 @@ const CHANGES = {
   'manual-guard': c => `"Only when I ask" is kept as a written rule, in the ${c.detail}, because ${label(state.target)} has no sure setting for it.`
 };
 
-/** The places of a finding, as links to GitHub where that is possible. */
-function places(skill, { locations = [] }) {
+/** The places of a finding: lines of the comparison below, or files on GitHub. */
+function places({ locations = [] }, own, base, compared) {
   if (!locations.length) return null;
-  const { source } = state.data.report, own = new Set(skill.sourceFiles.map(f => f.path)), base = skill.path === '.' ? '' : skill.path + '/';
+  const { source } = state.data.report;
   const place = text => {
     const [, file, line] = /^(.*?)(?::(\d+))?$/s.exec(text);
+    if (file === 'SKILL.md' && line && compared) return button(text, null, () => goTo(Number(line)), { class: 'link' });
     if (source.type !== 'github' || !own.has(file)) return clip(text, 160);
     return h('a', { href: `https://github.com/${source.repository}/blob/${source.commit}/${(base + file).split('/').map(encodeURIComponent).join('/')}${line ? `?plain=1#L${line}` : ''}` }, clip(text, 160));
   };
   return h('small', {}, locations.slice(0, 6).flatMap((text, i) => [i ? ', ' : null, place(text)]), locations.length > 6 && `, and ${locations.length - 6} more`);
 }
+/** Show a line of the original SKILL.md in the comparison. */
+async function goTo(line) {
+  state.whole = true;
+  await compare($('files'));
+  const row = $('files')?.querySelector(`tr[id="line-${line}"]`);
+  if (!row) return;
+  $('files').querySelector('.found')?.classList.remove('found');
+  row.classList.add('found');
+  row.scrollIntoView({ block: 'center' });
+  row.tabIndex = -1;
+  row.focus({ preventScroll: true });
+}
 
 function findings(skill, output) {
   const found = [...output.diagnostics, ...skill.diagnostics], of = severity => found.filter(d => d.severity === severity);
-  const item = (name, shape, d) => h('li', { class: name, title: d.code }, icon(shape), h('p', {}, clip(d.message), places(skill, d)));
+  const own = new Set(skill.sourceFiles.map(f => f.path)), base = skill.path === '.' ? '' : skill.path + '/', compared = output.files.some(f => f.path === 'SKILL.md' && f.origin !== 'copied');
+  // A message about a setting does not always name it.
+  const field = d => /^field:([\w-]+)$/.exec(d.code)?.[1];
+  const item = (name, shape, d) => h('li', { class: name, title: d.code }, icon(shape), h('p', {}, field(d) && !d.message.includes(field(d)) && [h('code', {}, field(d)), ': '], clip(d.message), places(d, own, base, compared)));
   const kept = [...output.changes].sort((a, b) => isRule(b) - isRule(a)).map(c => h('li', { class: 'ok' }, icon('check'), h('p', {}, CHANGES[c.type]?.(c) ?? c.type)));
   // Scripts and permissions matter to everybody, the rest to those who want to know exactly.
   const weight = d => d.code === 'bundled-code' ? 0 : d.code === 'field:allowed-tools' ? 1 : 2, minor = of('info').sort((a, b) => weight(a) - weight(b)).map(d => item('info', 'info', d)), group = (title, rows, name = '') => rows.length > 0 && h('div', { class: `group ${name}` }, h('h4', {}, title), h('ul', { class: 'notes' }, rows));
@@ -330,13 +362,14 @@ async function showDetail() {
   $('detail').replaceChildren(
     h('div', { class: 'section-head' },
       h('div', {}, h('h2', { tabindex: -1 }, skill.name), h('p', { class: 'facts' }, h('span', {}, platform === 'universal' ? 'Cross-agent skill' : `Written for ${platform ? label(platform) : 'several agents'}`), h('span', {}, skill.license.id ? `License ${clip(String(skill.license.id), 60)}` : 'No license found'), h('span', {}, 'Goes into ', h('code', {}, `${PLATFORMS[state.target].skillDirs.project}/${skill.name}`)), skill.license.restricted && h('span', { class: 'dot warn' }, icon('alert'), 'License may not allow sharing'))),
-      h('div', { class: 'side' }, h('div', { class: 'scroll-x' }, tabs), report.skills.length > 1 && button('Back to all skills', null, () => state.toTable(), { class: 'link' }))),
+      h('div', { class: 'side' }, h('div', { class: 'scroll-x' }, tabs), report.skills.length > 3 && button('Back to all skills', null, () => state.toTable(), { class: 'link' }))),
     h('div', { class: 'detail-body' }, h('section', {}, h('h3', {}, `Changes for ${label(state.target)}`), findings(skill, output)), files));
   await compare(files);
 }
 
 /** Get the differences of what is chosen now, unless they are here already. */
 async function compare(place) {
+  if (!place || !state.data) return;
   const { run, skill, target, whole } = state, key = [run, skill, target, whole].join(' '), current = () => key === [state.run, state.skill, state.target, state.whole].join(' ') && place.isConnected;
   try {
     if (state.files?.key !== key) { const list = await engine.run('compare', { targets: state.data.report.targets, skill, target, whole }); if (!current()) return; state.files = { key, list }; }
@@ -345,9 +378,9 @@ async function compare(place) {
 }
 
 function compared(list) {
-  const changed = list.filter(f => f.origin !== 'copied'), copied = list.filter(f => f.origin === 'copied'), skill = state.data.report.skills.find(s => s.name === state.skill);
+  const changed = list.filter(f => f.origin !== 'copied'), copied = list.filter(f => f.origin === 'copied'), skill = state.data.report.skills.find(s => s.name === state.skill), beside = state.split && !narrow.matches;
   // Only this part is drawn again, and the control that was used keeps the focus.
-  const choice = (name, options, extra = '') => h('div', { class: `segmented ${extra}`, role: 'group', 'aria-label': name }, options.map(([text, on, set]) => button(text, null, async () => { set(); await compare($('files')); [...$('files').querySelectorAll('.segmented button')].find(b => b.textContent === text)?.focus(); }, { 'aria-pressed': String(on) })));
+  const choice = (name, options, extra = '') => h('div', { class: `segmented ${extra}`, role: 'group', 'aria-label': name }, options.map(([text, on, set]) => button(text, null, async () => { set(); await compare($('files')); [...($('files')?.querySelectorAll('.segmented button') ?? [])].find(b => b.textContent === text)?.focus(); }, { 'aria-pressed': String(on) })));
   return [
     h('div', { class: 'files-head' }, h('h3', {}, 'Before and after'),
       h('div', { class: 'actions' },
@@ -355,17 +388,20 @@ function compared(list) {
         changed.length > 0 && choice('Layout', [['Unified', !state.split, () => { state.split = false; }], ['Side by side', state.split, () => { state.split = true; }]], 'layout'),
         button(`Download for ${label(state.target)}`, 'download', event => download(event.currentTarget, state.skill, state.target), { 'aria-label': `Download ${state.skill} for ${label(state.target)}` }))),
     skill.dependsOn.length > 0 && h('p', { class: 'needs' }, icon('info'), h('span', {}, `This skill uses ${clip(skill.dependsOn.join(', '), 200)}. The download for one skill does not contain ${skill.dependsOn.length === 1 ? 'it' : 'them'}. "Download all" has every skill that was converted.`)),
-    ...changed.map(f => h('article', { class: 'file' }, h('header', {}, h('span', { class: 'mono' }, f.path), h('span', { class: 'muted' }, f.origin === 'generated' ? 'New file' : 'Changed')), h('div', { class: `diff${state.split && f.origin !== 'generated' ? ' split' : ''}`, tabindex: 0, role: 'region', 'aria-label': `Changes in ${f.path}` }, state.split && f.origin !== 'generated' ? split(f) : unified(f)), f.hidden > 0 && h('p', { class: 'caution' }, icon('info'), h('span', {}, `${count(f.hidden, 'more line')} not shown. The download has the complete file.`)))),
+    ...changed.map(f => h('article', { class: 'file' }, h('header', {}, h('span', { class: 'mono' }, f.path), h('span', { class: 'muted' }, f.origin === 'generated' ? 'New file' : 'Changed')), h('div', { class: `diff${beside && f.origin !== 'generated' ? ' split' : ''}`, tabindex: 0, role: 'region', 'aria-label': `Changes in ${f.path}` }, beside && f.origin !== 'generated' ? split(f) : unified(f)), f.hidden > 0 && h('p', { class: 'caution' }, icon('info'), h('span', {}, `${count(f.hidden, 'more line')} not shown. The download has the complete file.`)))),
     copied.length > 0 && h('p', { class: 'untouched' }, `Copied without a change: ${clip(copied.slice(0, 12).map(f => f.path).join(', '))}${copied.length > 12 ? `, and ${copied.length - 12} more` : ''}.`)
   ].filter(Boolean);
 }
 const kind = { '+': 'add', '-': 'del', ' ': '' }, spoken = { '+': 'added', '-': 'removed' };
 const gap = (row, columns) => h('tr', { class: 'gap' }, h('td', { colspan: columns }, `Line ${row.after}`));
 
-function unified({ rows }) {
-  return h('table', {}, h('tbody', {}, rows.map(row => row.sign === '@' ? gap(row, 4) : h('tr', {}, h('td', { class: 'n' }, row.before ?? ''), h('td', { class: 'n' }, row.after ?? ''), h('td', { class: `s ${kind[row.sign]}` }, row.sign, spoken[row.sign] && h('span', { class: 'sr-only' }, spoken[row.sign])), h('td', { class: kind[row.sign] }, row.text)))));
+// Only the first file of a comparison has lines that findings point to.
+function unified({ rows, path }) {
+  const name = row => path === 'SKILL.md' && row.before ? `line-${row.before}` : null;
+  return h('table', {}, h('tbody', {}, rows.map(row => row.sign === '@' ? gap(row, 4) : h('tr', { id: name(row) }, h('td', { class: 'n' }, row.before ?? ''), h('td', { class: 'n' }, row.after ?? ''), h('td', { class: `s ${kind[row.sign]}` }, row.sign, spoken[row.sign] && h('span', { class: 'sr-only' }, spoken[row.sign])), h('td', { class: kind[row.sign] }, row.text)))));
 }
-function split({ rows }) {
+function split({ rows, path }) {
+  const pair = (left, right) => { const row = both(left, right); if (path === 'SKILL.md' && left?.before) row.id = `line-${left.before}`; return row; };
   const out = [];
   for (let i = 0; i < rows.length;) {
     if (rows[i].sign === '@') { out.push(gap(rows[i++], 6)); continue; }
@@ -379,7 +415,7 @@ function split({ rows }) {
   const columns = ['n', 's', '', 'n', 's', ''].map(name => h('col', { class: name && `col-${name}` }));
   return h('table', {}, h('colgroup', {}, columns), h('tbody', {}, out));
 }
-function pair(left, right) {
+function both(left, right) {
   const side = (row, number) => row ? [h('td', { class: 'n' }, row[number]), h('td', { class: `s ${kind[row.sign]}` }, row.sign, spoken[row.sign] && h('span', { class: 'sr-only' }, spoken[row.sign])), h('td', { class: kind[row.sign] }, row.text)] : [h('td', { class: 'n none' }), h('td', { class: 's none' }), h('td', { class: 'none' })];
   return h('tr', {}, side(left, 'before'), side(right, 'after'));
 }
@@ -395,10 +431,11 @@ async function download(element, skill, target) {
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
     element.replaceChildren(icon('check'), 'Downloaded');
     say('Downloaded');
-  } catch (problem) { element.replaceChildren(icon('alert'), 'Failed'); say(problem.message); element.title = printable(problem.message); }
+  } catch (problem) { element.replaceChildren(icon('alert'), 'Failed'); say(problem.message); element.parentElement.querySelector('.field-error')?.remove(); element.parentElement.append(h('p', { class: 'field-error' }, clip(problem.message))); }
   setTimeout(() => element.replaceChildren(...before), 1800);
 }
 
+narrow.addEventListener('change', () => compare($('files')));
 const prefilled = recall();
 buildForm();
 if (prefilled) {
