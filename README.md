@@ -22,18 +22,18 @@ SkillBridge translates what has an equivalent, explains the rest to the agent in
 
 ## Try it
 
-You need Node.js 20 or later and Git.
+You need Node.js 20 or later and Git. SkillBridge is not on npm yet, so install it from this repository:
+
+```bash
+npm install -g git+https://github.com/m-ved/skillbridge.git#v0.2.0
+```
+
+The examples below use the skills in this repository, so clone it to follow along:
 
 ```bash
 git clone https://github.com/m-ved/skillbridge.git
 cd skillbridge
-npm ci
-npm link
-```
 
-`npm link` puts `skillbridge` on your PATH. Without it, write `node src/cli.js` instead. SkillBridge is not on npm yet.
-
-```bash
 # What does a skill rely on, and how would each agent cope?
 skillbridge inspect examples/claude-code/release-kit
 

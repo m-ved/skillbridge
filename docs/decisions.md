@@ -32,7 +32,7 @@ What a model then does with a skill is a separate question. It costs money, vari
 
 Paths were checked while a skill was read, so `convert()` never produced a bad one. But `writeExport()` is a public function, and a malformed target, name or file path passed to it directly was written outside the output folder. Codex found this in a second review.
 
-Checks now sit where the danger is. All values are validated before anything touches the disk, and every write is confined to the staging folder a second time, independently. It is the only function that writes a skill; `scripts/verify-hosts.js` uses it as well.
+Checks now sit where the danger is. All values are validated before anything touches the disk, and every write is confined to the staging folder a second time, independently. It is the only function that writes a skill; the harness in `scripts/compat/` uses it as well.
 
 ## 11. A common word is renamed only when the text calls it a tool
 
@@ -54,9 +54,9 @@ The first version of the disarming rule was too broad and damaged `assert!` in 2
 
 It was proposed for the CLI. Every check it could make is already part of `inspect`, `validate` or a clear error message, such as a missing `git`. Reconsider when there is a problem that only it could find.
 
-## 8. Load checks use offline commands, and are not part of CI
+## 8. Checks in real agents are not part of CI
 
-`scripts/verify-hosts.js` runs installed agents with an empty home folder and debug commands that call no model. It costs nothing and touches no personal configuration. The agents are not installed in CI because their versions and installers would make unrelated pull requests fail.
+They cost nothing, because no model is called; how they work now is described in decisions 13 and 15. The agents are not installed in CI because their versions and installers would make unrelated pull requests fail.
 
 ## 7. A missing name is `null`, never a guess
 
