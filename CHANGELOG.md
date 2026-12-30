@@ -6,7 +6,7 @@ This project follows [Semantic Versioning](https://semver.org). Before 1.0, mino
 
 ### Added
 
-- `npm run playground`: a web page around the same compiler, for this computer. It shows reports and differences for public repositories and makes a ZIP. It is not part of the package and not published.
+- The [playground](https://m-ved.github.io/skillbridge/): a web page around the same compiler. `npm run playground` runs it on your own computer. It shows reports and differences for public repositories and makes a ZIP. It is not part of the package.
 
 ## 0.2.0 (2026-12-30, pre-release)
 

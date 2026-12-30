@@ -6,6 +6,10 @@
 
 Move your agent skills between Claude Code, Codex, Cursor and five more,<br>without silently losing what makes them safe.
 
+### [▶ Try SkillBridge in your browser](https://m-ved.github.io/skillbridge/)
+
+Nothing to install, no account. Paste a public GitHub repository and see what changes.
+
 [![CI](https://github.com/m-ved/skillbridge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/m-ved/skillbridge/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2EA043.svg)](LICENSE)
 [![Status: experimental](https://img.shields.io/badge/status-experimental%20v0.2-E8A23B.svg)](#what-is-tested-and-what-is-not)
@@ -14,13 +18,35 @@ Move your agent skills between Claude Code, Codex, Cursor and five more,<br>with
 
 </div>
 
-Try it on any skill repository. There is nothing to install, and it changes nothing:
+## Try it
+
+**In your browser:** open the **[SkillBridge Playground](https://m-ved.github.io/skillbridge/)**, choose your agents, read every change, and download the result.
+
+<a href="https://m-ved.github.io/skillbridge/">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/m-ved/skillbridge/refs/heads/media/playground-dark.png">
+  <img alt="The SkillBridge Playground: a field for a public GitHub repository, the agents to convert for, and an example where 2 skills for 3 platforms make 6 conversions, 5 ready and 1 to review." src="https://raw.githubusercontent.com/m-ved/skillbridge/refs/heads/media/playground-light.png">
+</picture>
+</a>
+
+<details>
+<summary>See how it shows the changes to one skill</summary>
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/m-ved/skillbridge/refs/heads/media/playground-changes-dark.png">
+  <img alt="The page of one skill, converted from Claude Code to Codex. It lists what was kept and what to know, and shows the files before and after, side by side." src="https://raw.githubusercontent.com/m-ved/skillbridge/refs/heads/media/playground-changes-light.png">
+</picture>
+
+</details>
+
+It runs the same code as the command line, inside your browser. No server of ours sees what you enter; your browser asks GitHub directly. [How it works](docs/playground.md)
+
+**In your terminal:** this changes nothing on your computer.
 
 ```bash
 npx github:m-ved/skillbridge inspect obra/superpowers/skills
 ```
-
-Prefer to see it? Clone this repository, run `npm ci` and `npm run playground`, and open the address that it prints. The [playground](docs/playground.md) shows the same in your browser, and nothing leaves your computer except the requests to GitHub.
 
 ## The problem
 

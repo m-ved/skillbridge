@@ -2,7 +2,7 @@
 
 A web page that shows what changes when a skill moves to another agent. Enter a public repository, choose agents, read the report and the differences, and download the converted skills.
 
-**Status:** complete as a local preview. It is not published anywhere.
+**Status:** published at <https://m-ved.github.io/skillbridge/> since 2026-12-30. To run it on your own computer:
 
 ```bash
 npm ci
@@ -85,17 +85,17 @@ Not tested: phones and tablets themselves, only windows of their size, and scree
 
 ## Publishing
 
-**Not published.** That is a decision of the maintainer. The page would be at `https://m-ved.github.io/skillbridge/`, and it works below such an address: 121 files with 484 KB, no server, no costs on GitHub Pages for a public repository.
+The page is at <https://m-ved.github.io/skillbridge/>, on GitHub Pages: 121 files with 484 KB, no server, and no costs for a public repository. When to publish is a decision of the maintainer.
 
 [The workflow](../.github/workflows/playground.yml) runs only when somebody starts it by hand on `main`. It runs all tests first, with the comparison in Chrome, and stops if there is no Chrome or a test fails. Merging or pushing never publishes.
 
-Before the first time:
+To publish a new version:
 
 1. Check that CI passed on `main`, with Safari and Firefox.
-2. In the settings of the repository, under **Pages**, choose **GitHub Actions** as the source.
-3. Under **Environments > github-pages**, add yourself as a required reviewer, so that every publication needs your approval.
-4. Start the workflow, open the address, and check one of the examples.
-5. Then link it from the README and the description of the repository.
+2. Choose **Actions > Publish the playground > Run workflow**.
+3. Open the address, and check one of the examples.
+
+To be asked again before every publication, add yourself as a required reviewer under **Settings > Environments > github-pages**. This is not set.
 
 To take it back, choose **Unpublish site** under **Pages**. To return to an older version, revert the commit and start the workflow again.
 
