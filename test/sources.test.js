@@ -60,11 +60,14 @@ test('a full commit id pins the source, also after the branch has moved', async 
   assert.match(outputs[0].files[0].data.toString(), /first/);
 });
 
-test('repository hooks, filters and symlinks have no effect', { skip: windows }, async t => {
+test('repository hooks, filters and symlinks have no effect', async t => {
   const { dir, options } = await repository(t, { 'a/SKILL.md': skillText('x', '', 'a'), 'b/SKILL.md': skillText('x', '', 'b'), '.gitattributes': '* filter=evil' });
-  await fs.symlink('/etc/passwd', path.join(dir, 'b/link'));
-  git(dir, 'add', '-A');
+  // Straight into the index, so that no permission to create symlinks is needed.
+  await write(dir, { '../target': '/etc/passwd' });
+  const target = git(dir, 'hash-object', '-w', '--no-filters', '../target');
+  git(dir, 'update-index', '--add', '--cacheinfo', `120000,${target},b/link`);
   git(dir, 'commit', '-qm', 'link');
+  assert.match(git(dir, 'ls-tree', 'HEAD', 'b/link'), /^120000 /);
   const { report } = await convert('o/r', options);
   assert.deepEqual(report.skills.map(s => s.name), ['a']);
   assert.match(report.failures[0].error, /Symbolic links/);
@@ -79,9 +82,13 @@ test('fetch problems are explained', async t => {
   await assert.rejects(convert('o/r', { git: { url: options.git.url } }), /Could not fetch/);
 });
 
-test('local symlinks are refused, at the source and inside a skill', { skip: windows }, async t => {
+test('local symlinks are refused, at the source and inside a skill', async t => {
   const dir = await write(await workspace(t), { 'demo/SKILL.md': skillText() });
-  await fs.symlink(path.join(dir, 'demo'), path.join(dir, 'alias'));
+  try { await fs.symlink(path.join(dir, 'demo'), path.join(dir, 'alias')); } catch (error) {
+    // Windows asks for a special permission. Any other reason is a failure.
+    if (windows && error.code === 'EPERM') return t.skip('no permission to create symlinks');
+    throw error;
+  }
   await assert.rejects(convert(path.join(dir, 'alias')), /symbolic link/);
   await fs.symlink('/etc/passwd', path.join(dir, 'demo/link'));
   assert.match((await convert(path.join(dir, 'demo'))).report.failures[0].error, /Symbolic links/);
