@@ -8,7 +8,8 @@ import { convert, PLATFORMS } from '../src/index.js';
 import { convertOne, ROOT, skillText } from './helpers.js';
 
 // The patterns that OpenCode 1.17.11 and Claude Code 2.1.358 act on when a skill starts.
-const OPENCODE_RUNS = /!`[^`]+`/, CLAUDE_RUNS = /(?:^|\s)!`[^`]+`|^[ \t]*```!/m;
+const OPENCODE_RUNS = /!`[^`]+`/, CLAUDE_RUNS = /(?:^|\s)!`[^`]+`|```!/;
+const ANY_RUNS = new RegExp(`${OPENCODE_RUNS.source}|${CLAUDE_RUNS.source}`);
 /** Text as a reader sees it: the width of code span delimiters does not matter. */
 const rendered = text => segment(text).map(s => (s.kind === 'code' ? `<${s.content}>` : s.text)).join('');
 
@@ -22,7 +23,7 @@ const RISKY = {
 for (const [name, body] of Object.entries(RISKY)) {
   test(`${name}: nothing can run in OpenCode, Claude Code or a universal export, and it reads the same`, async t => {
     for (const source of ['cursor', 'codex', 'universal']) {
-      for (const [target, runs] of [['opencode', OPENCODE_RUNS], ['universal', OPENCODE_RUNS], ['claude-code', CLAUDE_RUNS]]) {
+      for (const [target, runs] of [['opencode', OPENCODE_RUNS], ['universal', ANY_RUNS], ['claude-code', CLAUDE_RUNS]]) {
         const r = await convertOne(t, skillText(body), { source, target });
         assert.ok(!runs.test(parseSkill(r.text).body), `${source} -> ${target}`);
         assert.ok(rendered(r.text).includes(rendered(body)), `${source} -> ${target} changed the text`);
@@ -37,6 +38,31 @@ test('code blocks cannot run either, and a change to code is a warning', async t
   assert.ok(r.warnings.includes('command-disarmed'));
 });
 
+// Claude Code runs all of these, as marker files showed. Three backticks and "!" are enough, anywhere.
+const BLOCKS = {
+  plain: '```!\nid\n```', 'four backticks': '````!\nid\n````', indented: '- x\n\n  ```!\n  id\n  ```', 'in a list item': '- ```!\n  id\n  ```',
+  'in a quotation': '> ```!\n> id\n> ```', 'in a sentence': 'see ```!\nid\n``` here', 'on one line': 'a ```! id ``` b', 'in another block': '````md\n```!\nid\n```\n````', 'with a language': '```!bash\nid\n```'
+};
+for (const [name, block] of Object.entries(BLOCKS)) {
+  test(`load-time block ${name}: disarmed for Claude Code and universal, with its code intact`, async t => {
+    for (const source of ['claude-code', 'cursor', 'universal']) {
+      for (const target of source === 'claude-code' ? ['universal'] : ['universal', 'claude-code']) {
+        const r = await convertOne(t, skillText(block), { source, target });
+        const { body } = parseSkill(r.text);
+        assert.ok(!ANY_RUNS.test(body), `${source} -> ${target}`);
+        assert.ok(body.replaceAll('` !', '`!').includes(block), `${source} -> ${target} changed more than the marker`);
+        assert.ok(r.codes.includes('command-disarmed'));
+      }
+    }
+  });
+}
+
+test('universal is safe against every mechanism that any platform declares', () => {
+  const declared = Object.values(PLATFORMS).flatMap(p => p.expands?.commands ?? []);
+  assert.ok(declared.length >= 3);
+  for (const mechanism of declared) assert.ok(PLATFORMS.universal.expands.commands.includes(mechanism), mechanism);
+});
+
 test('commands of a Claude Code skill do not run in OpenCode, which would not ask first', async t => {
   const r = await convertOne(t, skillText('Now: !`git status`', 'allowed-tools: Bash(git *)'), { target: 'opencode' });
   assert.ok(!OPENCODE_RUNS.test(parseSkill(r.text).body));
@@ -49,15 +75,28 @@ test('a skill is left alone on its own platform and where nothing would run', as
   for (const [source, target] of [['opencode', 'opencode'], ['claude-code', 'claude-code'], ['cursor', 'codex'], ['cursor', 'pi']]) assert.equal((await convertOne(t, text, { source, target })).text, text, `${source} -> ${target}`);
 });
 
-test('notes for OpenCode do not contain placeholders that it would fill in', async t => {
-  const r = await convertOne(t, skillText('Fix $ARGUMENTS and $1.'), { target: 'opencode' });
-  const notes = r.text.split('skillbridge:begin')[1].split('skillbridge:end')[0];
-  assert.ok(!/\$(?:ARGUMENTS|\d)/.test(notes), notes);
-  assert.match(notes, /text the user gave with the request/);
+for (const target of ['opencode', 'github-copilot', 'universal']) {
+  test(`notes for ${target} do not contain placeholders that would be filled in`, async t => {
+    const r = await convertOne(t, skillText('Fix $ARGUMENTS and $1.'), { target });
+    const notes = r.text.split('skillbridge:begin')[1].split('skillbridge:end')[0];
+    assert.ok(!/\$(?:ARGUMENTS|\d)/.test(notes), notes);
+    assert.match(notes, /text the user gave with the request/);
+  });
+}
+
+test('OpenCode and GitHub Copilot: shell code that uses $1 is reported, because $1 is replaced when the skill starts', async t => {
+  const text = skillText("```sh\nawk '{print $1}'\n```");
+  for (const target of ['opencode', 'github-copilot']) assert.ok((await convertOne(t, text, { source: 'cursor', target })).warnings.includes('positional-placeholder'), target);
+  for (const target of ['codex', 'gemini-cli', 'pi', 'antigravity']) assert.ok(!(await convertOne(t, text, { source: 'cursor', target })).warnings.includes('positional-placeholder'), target);
 });
 
-test('OpenCode: shell code that uses $1 is reported, because $1 is replaced when the skill starts', async t => {
-  assert.ok((await convertOne(t, skillText("```sh\nawk '{print $1}'\n```"), { source: 'cursor', target: 'opencode' })).warnings.includes('positional-placeholder'));
+test('Gemini CLI and GitHub Copilot: tools that only some sessions offer are suggested with a fallback', async t => {
+  for (const target of ['gemini-cli', 'github-copilot']) {
+    const r = await convertOne(t, skillText('Ask with AskUserQuestion.'), { target });
+    assert.match(r.text, /Ask with AskUserQuestion\./);
+    assert.match(r.text, /usually `ask_user`; if there is none, ask the user in your reply/);
+  }
+  assert.match((await convertOne(t, skillText('Track with TodoWrite.'), { target: 'gemini-cli' })).text, /usually `write_todos`; if there is none/);
 });
 
 test('OpenCode as a source: its placeholders and commands are understood', async t => {

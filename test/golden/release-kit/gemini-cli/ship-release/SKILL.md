@@ -8,6 +8,7 @@ metadata:
 <!-- skillbridge:begin -->
 **Compatibility notes** (converted from Claude Code for Gemini CLI)
 
+- `AskUserQuestion`: Claude Code's user-question tool. Use the equivalent here, usually `ask_user`; if there is none, ask the user in your reply and wait for the answer.
 - `$ARGUMENTS`: replace with the text the user gave with the request. Ask if it is missing.
 - `${CLAUDE_SKILL_DIR}`: replace with the absolute path of the folder that holds this SKILL.md.
 - Run this skill only if the user explicitly asked for it. Otherwise stop here.
@@ -25,5 +26,5 @@ Release version: $ARGUMENTS
    ```
 
 2. Draft the notes with `/write-notes`.
-3. Use ask_user to confirm the version and the notes. Stop unless the user agrees.
+3. Use AskUserQuestion to confirm the version and the notes. Stop unless the user agrees.
 4. Tag the commit and push the tag.

@@ -6,7 +6,8 @@ export default {
   skillDirs: { project: '.github/skills', user: '~/.copilot/skills' },
   invoke: name => '/' + name,
   tools: {
-    'ask-user': { emit: 'ask_user' },
+    // Documented, but not offered in headless mode or in editors.
+    'ask-user': { emit: null, usually: 'ask_user' },
     delegate: { emit: 'task' },
     'track-tasks': { emit: null },
     'invoke-skill': { emit: 'skill' },
@@ -22,5 +23,7 @@ export default {
     shell: { emit: null, accept: ['bash', 'powershell'] }
   },
   fields: { manualOnly: 'disable-model-invocation', userInvocable: 'user-invocable', argumentHint: 'argument-hint' },
+  // When the user starts a skill as a command. $0, $1 and so on are replaced too, with nothing if there are no arguments.
+  expands: { arguments: 'when-started' },
   signals: { dir: '.github', manifest: null, fields: [], patterns: [] }
 };

@@ -91,9 +91,9 @@ test('unknown fields move to metadata with their original spelling', async t => 
 
 test('tools are renamed only where the target documents a name', async t => {
   const body = 'Ask with AskUserQuestion, then use the `Task` tool and `TodoWrite`.';
-  const gemini = await convertOne(t, skillText(body), { target: 'gemini-cli' });
-  assert.match(gemini.text, /Ask with ask_user, then use the `invoke_agent` tool and `write_todos`\./);
-  assert.ok(!gemini.text.includes('skillbridge:begin'), 'a complete rename needs no notes');
+  const known = await convertOne(t, skillText(body), { target: 'antigravity' });
+  assert.match(known.text, /Ask with ask_question, then use the `invoke_subagent` tool and `update_steps`\./);
+  assert.ok(!known.text.includes('skillbridge:begin'), 'a complete rename needs no notes');
   const universal = await convertOne(t, skillText(body), { target: 'universal' });
   assert.ok(universal.text.includes(body), 'prose is not touched without a name');
   assert.match(universal.text, /`AskUserQuestion`: Claude Code's user-question tool\. Use the equivalent here; if there is none, ask the user/);
@@ -105,22 +105,22 @@ test('a tool name that is also a common word is set in code', async t => {
 
 test('code, URLs and links survive exactly, and calls are explained', async t => {
   const body = 'See https://x.dev/AskUserQuestion and [d](docs/TodoWrite.md).\n\n1. step\n\n       ```js\n       AskUserQuestion({ questions: [] })\n       ```\n\nRun `Task(prompt="x")`.';
-  const r = await convertOne(t, { 'SKILL.md': skillText(body), 'docs/TodoWrite.md': 'x' }, { target: 'gemini-cli' });
+  const r = await convertOne(t, { 'SKILL.md': skillText(body), 'docs/TodoWrite.md': 'x' }, { target: 'antigravity' });
   assert.ok(r.text.includes(body));
   assert.ok(r.warnings.includes('tool-call'));
-  assert.match(r.text, /Use `ask_user` here\. Follow its own argument schema/);
+  assert.match(r.text, /Use `ask_question` here\. Follow its own argument schema/);
 });
 
 test('works in languages other than English', async t => {
-  const r = await convertOne(t, skillText('**`AskUserQuestion`** で確認し、`WebFetch` は対象外です。'), { target: 'gemini-cli' });
-  assert.match(r.text, /\*\*`ask_user`\*\* で確認し、`web_fetch` は対象外です。/);
+  const r = await convertOne(t, skillText('**`AskUserQuestion`** で確認し、`WebSearch` は対象外です。'), { target: 'antigravity' });
+  assert.match(r.text, /\*\*`ask_question`\*\* で確認し、`search_web` は対象外です。/);
 });
 
 test('host tools in bundled documents are explained, and the documents are not modified', async t => {
   const reference = 'Call AskUserQuestion first.';
-  const r = await convertOne(t, { 'SKILL.md': skillText('Read references/a.md.'), 'references/a.md': reference }, { target: 'gemini-cli' });
+  const r = await convertOne(t, { 'SKILL.md': skillText('Read references/a.md.'), 'references/a.md': reference }, { target: 'antigravity' });
   assert.equal(r.file('references/a.md'), reference);
-  assert.match(r.text, /`AskUserQuestion`: Claude Code's user-question tool\. Use `ask_user` here/);
+  assert.match(r.text, /`AskUserQuestion`: Claude Code's user-question tool\. Use `ask_question` here/);
 });
 
 test('placeholders and load-time commands are explained', async t => {

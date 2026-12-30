@@ -29,7 +29,7 @@ export default {
     model: 'model', effort: 'effort', context: 'context', agent: 'agent', background: 'background',
     hooks: 'hooks', shell: 'shell'
   },
-  expands: { arguments: 'always', 'skill-dir': 'always', 'project-dir': 'always', session: 'always', 'plugin-dir': 'always', commands: 'spaced' },
+  expands: { arguments: 'always', 'skill-dir': 'always', 'project-dir': 'always', session: 'always', 'plugin-dir': 'always', commands: ['claude-inline', 'claude-block'] },
   signals: {
     dir: '.claude',
     manifest: '.claude-plugin/plugin.json',

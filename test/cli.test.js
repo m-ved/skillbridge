@@ -40,9 +40,9 @@ test('--dry-run and --strict write nothing; --json is parseable', async t => {
 });
 
 test('diff shows the edits and generated files', async () => {
-  const renamed = await cli(['diff', example('claude-code/release-kit'), '--target', 'gemini-cli']);
+  const renamed = await cli(['diff', example('claude-code/release-kit'), '--target', 'antigravity']);
   assert.match(renamed.stdout, /^-3\. Use AskUserQuestion to confirm/m);
-  assert.match(renamed.stdout, /^\+3\. Use ask_user to confirm/m);
+  assert.match(renamed.stdout, /^\+3\. Use ask_question to confirm/m);
   const r = await cli(['diff', example('claude-code/release-kit'), '--target', 'codex']);
   assert.match(r.stdout, /\+\+\+ codex\/ship-release\/agents\/openai\.yaml\n@@ -0,0 \+1,2 @@/);
   assert.match(r.stdout, /write-notes: SKILL\.md is unchanged/);

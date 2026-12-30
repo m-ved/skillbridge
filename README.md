@@ -106,10 +106,10 @@ SkillBridge never installs anything. To use a result, copy the skill folders you
 | Codex | few, they depend on the model | native, `agents/openai.yaml` | discovery and translation |
 | OpenCode | yes | native in V2, plus guard text | discovery and translation |
 | Antigravity | yes | native, plus guard text | discovery and translation |
+| Gemini CLI | yes | guard text | discovery and translation |
+| GitHub Copilot | yes | native | discovery and translation |
+| Pi | file and shell tools | native | discovery and translation |
 | Cursor | yes | native | not yet |
-| Gemini CLI | yes | guard text | not yet |
-| GitHub Copilot | yes | native | not yet |
-| Pi | file and shell tools | native | not yet |
 
 Every platform can be read as a source as well. *Guard text* is an instruction in the description and body. An agent can ignore it, so SkillBridge reports it as a warning. *Checked* means that the installed agent, connected to a fake model, offered the right skills and tools (`npm run verify:hosts`). **How a real model behaves with a converted skill is untested for every platform.** [docs/compatibility.md](docs/compatibility.md) has versions, evidence and limits.
 

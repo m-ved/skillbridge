@@ -2,12 +2,28 @@
 
 const MANUAL = 'Manual use only';
 
-/** The line or element in which a skill list introduces a skill, or null. */
-export function listing(prompt, name) {
-  const pattern = new RegExp(`^.*(?:<name>\\s*|[-*]\\s+\`?|name:\\s*)${name}(?![\\w-]).*$`, 'm');
-  const match = prompt.match(pattern);
-  // XML-like lists put the description on a later line.
-  return match ? prompt.slice(match.index, match.index + match[0].length + (match[0].includes('<name>') ? 600 : 0)) : null;
+const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Every entry with which a skill list introduces a skill, cut exactly at its own
+ * borders. A window of fixed size would include the next skill, and a guard
+ * found there says nothing about this one.
+ * @returns {string[]}
+ */
+export function listings(prompt, name) {
+  const id = escape(name), entries = [];
+  // "- name: description", one per line
+  for (const [line] of prompt.matchAll(new RegExp(`^[ \\t]*[-*][ \\t]+\`?${id}(?![\\w-]).*$`, 'gm'))) entries.push(line);
+  // <skill><name>name</name>...</skill>, with the parts in any order
+  for (const match of prompt.matchAll(new RegExp(`<name>\\s*${id}\\s*</name>`, 'g'))) {
+    const before = prompt.slice(0, match.index), after = match.index + match[0].length;
+    const opened = before.lastIndexOf('<skill'), start = opened > before.lastIndexOf('</skill') ? opened : match.index;
+    const end = prompt.slice(after).search(/<\/skill\b|<skill\b|<name>/);
+    entries.push(prompt.slice(start, end < 0 ? undefined : after + end));
+  }
+  // <skill name="name" ...>
+  for (const [tag] of prompt.matchAll(new RegExp(`<skill\\b(?=[^>]*\\bname="${id}")[^>]*/>|<skill\\b(?=[^>]*\\bname="${id}")[^>]*>[\\s\\S]*?(?:</skill>|(?=<skill\\b)|$)`, 'g'))) entries.push(tag);
+  return entries;
 }
 
 /**
@@ -17,9 +33,9 @@ export function listing(prompt, name) {
  *   exposed   it sees an ordinary skill: the protection is lost
  */
 export function invocationPolicy(prompt, name) {
-  const entry = listing(prompt, name);
-  if (!entry) return 'hidden';
-  return entry.slice(0, 700).includes(MANUAL) ? 'guarded' : 'exposed';
+  const entries = listings(prompt, name);
+  if (!entries.length) return 'hidden';
+  return entries.every(entry => entry.includes(MANUAL)) ? 'guarded' : 'exposed';
 }
 
 /**
@@ -44,5 +60,7 @@ export function claimedNames(platform) {
 /** How a skill that the user started gets to the model. */
 export function delivery(prompt, name, marker) {
   if (prompt.includes(marker)) return 'as text';
-  return new RegExp(`skills/${name}/SKILL\\.md`).test(prompt) && prompt.includes('/' + name) ? 'as a path to read' : null;
+  // The skill list may contain the path as well, whether or not the skill was started.
+  const rest = listings(prompt, name).reduce((text, entry) => text.replaceAll(entry, ''), prompt);
+  return new RegExp(`skills/${name}/SKILL\\.md`).test(rest) && prompt.includes('/' + name) ? 'as a path to read' : null;
 }

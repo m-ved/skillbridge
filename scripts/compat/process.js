@@ -1,14 +1,7 @@
-// Running agents: always with an empty home folder, a minimal environment and a time limit.
+// Running programs with a time limit. Isolation is added by the caller, see isolation.js.
 import { execFile, spawn } from 'node:child_process';
-import path from 'node:path';
 
 const LIMIT = 45_000;
-
-/** Only what a program needs to start. No tokens, keys or settings of the user. */
-export function isolatedEnv(home, extra = {}) {
-  const xdg = Object.fromEntries(['CONFIG', 'DATA', 'CACHE', 'STATE'].map(k => [`XDG_${k}_HOME`, path.join(home, k.toLowerCase())]));
-  return { PATH: process.env.PATH, HOME: home, TMPDIR: path.dirname(home), TERM: 'dumb', USER: 'nobody', LANG: 'en_US.UTF-8', ...xdg, ...extra };
-}
 
 export function run([file, ...args], { input = '', ...options } = {}) {
   return new Promise(resolve => {
@@ -37,6 +30,12 @@ export function promptOverAcp([file, ...args], { cwd, env, prompt, auth }) {
         let message;
         try { message = JSON.parse(buffer.slice(0, end)); } catch { continue; }
         if (message.params?.update?.sessionUpdate === 'available_commands_update') commands = message.params.update.availableCommands;
+        if (message.method === 'session/request_permission') {
+          // Only the fake model can ask for a tool, and it asks for nothing but loading a skill.
+          const option = message.params.options.find(o => o.kind === 'allow_once') ?? message.params.options[0];
+          child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { outcome: { outcome: 'selected', optionId: option.optionId } } }) + '\n');
+          continue;
+        }
         if (message.id === undefined || message.method) continue;
         if (message.error) return finish(`${message.id}: ${message.error.message}`);
         if (message.id === 'init') { if (auth) send('auth', 'authenticate', { methodId: auth }); else open(); }

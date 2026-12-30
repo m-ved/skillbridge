@@ -30,7 +30,7 @@ export default {
 | `partial` | Settings that only some versions honour, with the reason. Guard text is added as well. |
 | `hideFromUserField` | A field that hides a skill from the user's command list when true. |
 | `sidecar` | A settings file outside `SKILL.md`: which settings it handles, how to read them, and how to write them. See `codex.js`. |
-| `expands` | What the platform replaces or runs in a skill while loading it: `arguments` (`always` or `when-started`), other placeholders, and `commands` (see `src/disarm.js`). Getting this wrong is a security problem. |
+| `expands` | What the platform replaces or runs in a skill while loading it: `arguments` (`always` or `when-started`), other placeholders, and `commands`, a list of mechanisms from `src/disarm.js`. A new mechanism goes there first. Getting this wrong is a security problem. |
 | `signals` | Evidence that a skill was written for this platform. Each entry must be distinctive on its own. |
 
 ## Rules

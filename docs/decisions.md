@@ -2,15 +2,21 @@
 
 Newest first. Add an entry when a choice would otherwise look arbitrary to the next maintainer.
 
+## 15. The harness enforces isolation and proves it first
+
+An empty home folder keeps an agent from finding accounts, not from using the network. Four of seven agents tried to reach other hosts as soon as anyone looked. Enforcement comes from the operating system, and a probe has to fail at breaking out before any agent starts, because a rule that looks right may not be: the first version of ours was open to every outside address.
+
+The enforcement exists for macOS only. Rather than pretend otherwise, the harness refuses to run elsewhere unless told to. Tests in CI cover the rules on macOS and the refusal on the other systems.
+
 ## 14. Text that a host would run is changed in form, not in meaning
 
-OpenCode runs text between `!` and a backtick and the next backtick, wherever it stands and without asking. Removing characters would have damaged ordinary prose, as decision 10 records. Markdown allows wider code span delimiters, and marker files showed that neither OpenCode nor Claude Code runs those. So `` `assert!` `` becomes ``` ``assert!`` ```, which every reader and model understands in the same way. Inside a code block this is impossible; there, a space is added and a warning given. No public skill needed that.
+OpenCode runs text between `!` and a backtick and the next backtick, wherever it stands and without asking. Removing characters would have damaged ordinary prose, as decision 10 records. Markdown allows wider code span delimiters, and marker files showed that neither OpenCode nor Claude Code runs those. So `` `assert!` `` becomes ``` ``assert!`` ```, which every reader and model understands in the same way. Inside a code block this is impossible; there, a space is added and a warning given. No public skill needed that. A load-time block of Claude Code loses its trigger to a space before the "!", which leaves its code as it is.
 
-This applies to commands of Claude Code skills as well: that host asks for permission first, and OpenCode does not. It also applies to the universal target, because any host may read those files.
+This applies to commands of Claude Code skills as well: that host asks for permission first, and OpenCode does not. It also applies to the universal target, because any host may read those files. `src/disarm.js` holds one list of all known mechanisms, and `universal` always uses the whole list, so a newly found one cannot be forgotten there.
 
 ## 13. Agents are tested against a fake model
 
-Documentation and source code both misled us about real sessions: Codex defines tools that it does not offer, and Antigravity honours a setting that it does not document. Looking at the request that an agent sends to a model settles such questions. A fake model on the same machine makes this free, private and repeatable, and it needs no account.
+Documentation and source code both misled us about real sessions: Codex defines tools that it does not offer, and Antigravity honours a setting that it does not document. Looking at the request that an agent sends to a model settles such questions. A fake model on the same machine makes this free and repeatable, and it needs no account. Privacy is a separate matter, see decision 15.
 
 Results are recorded with versions in `docs/evidence/compatibility.json`, and a test keeps the published matrix equal to it. The names of tools that depend on the model or the interface are written as "usually".
 

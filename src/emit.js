@@ -134,16 +134,16 @@ function rewriteTools(skill, target, { changes, diagnostics, notes }) {
  * one, and another may not.
  */
 function preventCommands(text, skill, target, { changes, diagnostics }) {
-  const mode = target.expands?.commands;
-  if (!mode) return text;
-  const { text: safe, spans, altered } = disarm(text, mode);
+  const mechanisms = target.expands?.commands;
+  if (!mechanisms) return text;
+  const { text: safe, harmless, altered } = disarm(text, mechanisms);
   if (safe === text) return text;
   const where = target.id === 'universal' ? 'Some hosts' : target.label;
-  changes.push({ type: 'command-disarmed', count: spans + altered });
+  changes.push({ type: 'command-disarmed', count: harmless + altered });
   // Not every match was meant as a command, but this shape was.
-  const intended = /(?:^|\s)!`[^`\s]/m.test(text) && !skill.substitutions.some(s => s.kind === 'command');
-  if (altered || intended) diagnostics.push(diagnostic('warning', 'command-disarmed', `${where} would run text that follows "!\`" while loading the skill. It was changed so that it stays text${altered ? `, ${altered} time(s) inside code, which now differs by a space or a "!"` : ''}.${intended && target.id !== 'universal' ? ` If it is meant to run, pass --source ${target.id}.` : ''}`));
-  else diagnostics.push(diagnostic('info', 'command-disarmed', `${where} would run text that follows "!\`" while loading the skill. ${spans} code span(s) got wider delimiters, which read the same and do not run.`));
+  const intended = /(?:^|\s)!`[^`\s]|```!/m.test(text) && !skill.substitutions.some(s => s.kind === 'command');
+  if (altered || intended) diagnostics.push(diagnostic('warning', 'command-disarmed', `${where} would run text marked with "!" and backticks while loading the skill. It was changed so that it stays text${altered ? `, ${altered} time(s) inside code, which now differs by a space` : ''}.${intended && target.id !== 'universal' ? ` If it is meant to run, pass --source ${target.id}.` : ''}`));
+  else diagnostics.push(diagnostic('info', 'command-disarmed', `${where} would run text marked with "!" and backticks while loading the skill. ${harmless} place(s) were rewritten in a form that reads the same and does not run.`));
   return safe;
 }
 
@@ -174,7 +174,7 @@ function explainSubstitutions(skill, target, { diagnostics, notes }) {
   }
 }
 
-/** OpenCode fills in $1 everywhere, so a shell or awk example loses it. There is no way to escape it. */
+/** Some hosts fill in $1 everywhere, so a shell or awk example loses it. No way to escape it is known. */
 function reportPositional(skill, target, diagnostics) {
   if (target.expands?.arguments !== 'when-started' || target.id === 'universal') return;
   const lines = skill.body.split('\n').flatMap((line, i) => (/\$\d/.test(line) ? [`SKILL.md:${skill.bodyLine + i}`] : []));

@@ -1,16 +1,27 @@
 // A stand-in for a model provider. It records what an agent sends to a model and
-// always answers "ok". Nothing leaves this machine, and nothing is paid for.
+// always answers "ok". It is also the proxy that agents are given, and refuses
+// everything they try to reach through it, so that the attempts can be reported.
 import http from 'node:http';
+import { NOT_A_KEY } from './isolation.js';
 
 const ANSWER = 'ok';
 
 /**
  * @param {{ toolCall?: { name: string, input: object } }} options
- *   `toolCall` is requested once, as soon as the agent offers that tool (chat format only).
- * @returns {Promise<{ url: string, requests: { path: string, body: any }[], close(): Promise<void> }>} */
+ *   `toolCall` is requested once, as soon as the agent offers that tool (chat and Gemini formats).
+ * @returns {Promise<{ url: string, requests: { path: string, body: any }[], contacts(): string[], foreignKeys(): string[], close(): Promise<void> }>}
+ *   `contacts` are other hosts that the agent tried to reach; `foreignKeys` names the
+ *   headers that carried any key but the fake one. */
 export async function startFakeModel({ toolCall } = {}) {
-  const requests = [];
+  const requests = [], contacts = new Set(), foreignKeys = new Set();
   const server = http.createServer(async (request, response) => {
+    if (/^https?:/i.test(request.url)) { contacts.add(new URL(request.url).hostname); response.writeHead(403); return response.end(); }
+    for (const header of ['authorization', 'x-api-key', 'x-goog-api-key', 'api-key']) {
+      const value = request.headers[header];
+      if (value && value.replace(/^\w+ /, '') !== NOT_A_KEY) foreignKeys.add(header);
+    }
+    const key = new URL(request.url, 'http://localhost').searchParams.get('key');
+    if (key && key !== NOT_A_KEY) foreignKeys.add('key in the address');
     let text = '';
     for await (const chunk of request) text += chunk;
     let body = null;
@@ -27,21 +38,23 @@ export async function startFakeModel({ toolCall } = {}) {
     if (path.includes('count_tokens') || path.includes('countTokens')) return json({ input_tokens: 1, totalTokens: 1 });
     if (/\/messages\b/.test(path)) return anthropic(body, json, stream);
     if (/\/responses\b/.test(path)) return stream(openAiResponses());
-    if (/chat\/completions/.test(path)) {
-      const call = toolCall && body.tools?.some(t => t.function?.name === toolCall.name) ? toolCall : null;
-      if (call) toolCall = undefined;
-      return openAiChat(body, json, stream, call);
-    }
+    const offered = (body?.tools ?? []).flatMap(t => [t.function?.name, ...(t.functionDeclarations ?? []).map(d => d.name)]);
+    const call = toolCall && offered.includes(toolCall.name) ? toolCall : null;
+    if (call) toolCall = undefined;
+    if (/chat\/completions/.test(path)) return openAiChat(body, json, stream, call);
     if (/[gG]enerateContent/.test(path)) {
-      const value = { candidates: [{ index: 0, finishReason: 'STOP', content: { role: 'model', parts: [{ text: ANSWER }] } }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 } };
+      const value = { candidates: [{ index: 0, finishReason: 'STOP', content: { role: 'model', parts: [call ? { functionCall: { name: call.name, args: call.input } } : { text: ANSWER }] } }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 } };
       return path.includes('stream') ? stream([['', value]]) : json(value);
     }
     json({});
   });
+  server.on('connect', (request, socket) => { contacts.add(request.url.replace(/:\d+$/, '')); socket.on('error', () => {}); socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   return {
     url: `http://127.0.0.1:${server.address().port}`,
     requests,
+    contacts: () => [...contacts].sort(),
+    foreignKeys: () => [...foreignKeys].sort(),
     close: () => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); })
   };
 }

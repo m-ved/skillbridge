@@ -3,10 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
-import { availability, claimedNames, delivery, invocationPolicy, listing } from '../scripts/compat/evaluate.js';
+import { availability, claimedNames, delivery, invocationPolicy, listings } from '../scripts/compat/evaluate.js';
 import { startFakeModel } from '../scripts/compat/fake-model.js';
 import { promptText, toolNames } from '../scripts/compat/hosts.js';
-import { isolatedEnv } from '../scripts/compat/process.js';
 import { PLATFORMS } from '../src/index.js';
 import { ROOT } from './helpers.js';
 
@@ -22,7 +21,34 @@ test('a lost protection is recognised in every kind of skill list', () => {
 });
 
 test('a skill is not found by a part of its name, or by a mention in a sentence', () => {
-  assert.equal(listing('- deploy-now: x\nThe deploy skill is great.', 'deploy'), null);
+  assert.deepEqual(listings('- deploy-now: x\nThe deploy skill is great.', 'deploy'), []);
+});
+
+test('the guard of a neighbour does not count in lists with tags either, however they are laid out', () => {
+  const layouts = [
+    (a, b) => `<skill><name>deploy</name><description>${a}</description></skill><skill><name>other</name><description>${b}</description></skill>`,
+    (a, b) => `<skill>\n  <name>deploy</name>\n  <description>${a}</description>\n</skill>\n<skill>\n  <name>other</name>\n  <description>${b}</description>\n</skill>`,
+    (a, b) => `<skill>\n<name>\ndeploy\n</name>\n<description>\n${a}\n</description>\n</skill>\n<skill>\n<name>\nother\n</name>\n<description>\n${b}\n</description>\n</skill>`,
+    (a, b) => `<skill><description>${b}</description><name>other</name></skill><skill><description>${a}</description><name>deploy</name></skill><skill><description>${b}</description><name>third</name></skill>`,
+    (a, b) => `<skill name="other" description="${b}"/><skill name="deploy" description="${a}"/><skill name="third" description="${b}"/>`,
+    // Without an end tag, the next name is the limit.
+    (a, b) => `<name>deploy</name>\n<description>${a}</description>\n<name>other</name>\n<description>${b}</description>`
+  ];
+  for (const [index, layout] of layouts.entries()) {
+    assert.equal(invocationPolicy(layout('Ships it.', GUARD), 'deploy'), 'exposed', `layout ${index}: neighbour`);
+    assert.equal(invocationPolicy(layout(GUARD, 'Ships it.'), 'deploy'), 'guarded', `layout ${index}: own`);
+    assert.equal(invocationPolicy(layout(GUARD, GUARD), 'missing'), 'hidden', `layout ${index}: absent`);
+  }
+});
+
+test('a guard behind a long description is still found, and only the own one', () => {
+  const long = 'word '.repeat(400);
+  assert.equal(invocationPolicy(`<skill><name>deploy</name><description>${long}${GUARD}</description></skill>`, 'deploy'), 'guarded');
+  assert.equal(invocationPolicy(`<skill><name>deploy</name><description>${long}</description></skill><skill><name>other</name><description>${GUARD}</description></skill>`, 'deploy'), 'exposed');
+});
+
+test('one exposed listing is enough, even if the skill is guarded elsewhere', () => {
+  assert.equal(invocationPolicy(`- deploy: ${GUARD}\n\n- deploy: Ships it.`, 'deploy'), 'exposed');
 });
 
 test('the guard of one skill does not count for its neighbour', () => {
@@ -48,17 +74,9 @@ test('availability, delivery and claims', () => {
   assert.equal(delivery('… MARK …', 'x', 'MARK'), 'as text');
   assert.equal(delivery('/x is a skill at /p/skills/x/SKILL.md', 'x', 'MARK'), 'as a path to read');
   assert.equal(delivery('hello', 'x', 'MARK'), null);
+  // The path in the list of skills is no delivery: it is there before anybody asks.
+  assert.equal(delivery('<skill><name>x</name><location>/p/skills/x/SKILL.md</location></skill>\n/x now', 'x', 'MARK'), null);
   assert.equal(claimedNames(PLATFORMS.codex).get('spawn_agent'), 'usually');
-});
-
-test('agents never see the environment or the home folder of the user', () => {
-  process.env.SKILLBRIDGE_TEST_TOKEN = 'secret';
-  try {
-    const env = isolatedEnv('/tmp/x/home');
-    assert.ok(!Object.values(env).includes('secret'));
-    assert.equal(env.HOME, '/tmp/x/home');
-    assert.deepEqual(Object.keys(env).filter(k => /KEY|TOKEN|SECRET/.test(k)), []);
-  } finally { delete process.env.SKILLBRIDGE_TEST_TOKEN; }
 });
 
 test('the fake model answers in four formats, can ask for one tool, and records requests', async () => {

@@ -20,33 +20,62 @@
 | `codex` | 0.180.0 | valid | passes, with 5 models | passes | not tested |
 | `opencode` | 1.17.11 | valid | passes; manual-only is guard text | passes, but see `$1` below | not tested |
 | `antigravity` | CLI 1.6.4 | valid | passes | passes | not tested |
+| `gemini-cli` | 0.74.1 | valid | passes, with 3 models; manual-only is guard text | passes | not tested |
+| `github-copilot` | CLI 1.0.129 | valid | passes | passes, but see `$1` below | not tested |
+| `pi` | 1.12.0 | valid | passes | passes | not tested |
 | `cursor` | | valid | not checked | not checked | not tested |
-| `gemini-cli` | | valid | not checked | not checked | not tested |
-| `github-copilot` | | valid | not checked | not checked | not tested |
-| `pi` | | valid | not checked | not checked | not tested |
 
-Recorded on macOS on 2026-12-30. [evidence/compatibility.json](evidence/compatibility.json) has every single check and the tools that each agent offered. A test compares this table with it.
+Recorded on macOS on 2026-12-30. [evidence/compatibility.json](evidence/compatibility.json) has every single check, the tools that each agent offered, and the hosts it tried to reach. A test compares this table with it.
 
-**Why four are not checked:** Gemini CLI, the Copilot CLI and Pi are not installed on the test machine. The installed Cursor command line, 2025.10.02, is older than its support for skills, and the desktop application cannot be driven without an account. For Cursor, only the skill loader inside the desktop application, version 3.36.17, was read.
+**Why Cursor is not checked:** the installed command line, 2025.10.02, is older than its support for skills, and the desktop application cannot be driven without an account. Only the skill loader inside the desktop application, version 3.36.17, was read.
 
 ## How the check works
 
-`npm run verify:hosts` starts each installed agent in an empty home folder and points it at a fake model on the same machine. The fake model records the request and answers "ok". That request is what a real model would have seen: which skills are listed, with which text, and which tools exist. There are no model calls, costs or accounts, and your own configuration is not read.
+`npm run verify:hosts` starts each installed agent and points it at a fake model on the same machine. The fake model records the request and answers "ok". That request is what a real model would have seen: which skills are listed, with which text, and which tools exist. There are no model calls and no costs.
 
-It installs two converted collections: [release-kit](../examples/claude-code/release-kit), written for Claude Code, and [flow-kit](../test/fixtures/flow-kit), a Cursor collection in the style of pstack. Together they have skills that call each other, manual-only skills, arguments, a script and tool names. Unconverted control skills show what an agent does by itself.
+It installs two converted collections: [release-kit](../examples/claude-code/release-kit), written for Claude Code, and [flow-kit](../test/fixtures/flow-kit), a Cursor collection in the style of pstack. Together they have skills that call each other, manual-only skills, arguments, a script and tool names. Unconverted control skills show what an agent does by itself. Where an agent is known to run commands, its control has to run them, or the check fails because it would prove nothing.
 
-Limits: headless and editor interfaces were tested, not terminal or desktop interfaces, which may offer other tools. Agents may treat an unknown model differently. Codex was therefore tested with the names of five of its models.
+Agents that are not installed can be put into a folder of their own and used from there:
+
+```bash
+npm install --prefix ./agents --ignore-scripts @google/gemini-cli @github/copilot @earendil-works/pi-coding-agent
+npm run verify:hosts -- --agents ./agents
+```
+
+Limits: headless and editor interfaces were tested, not terminal or desktop interfaces, which may offer other tools. Agents may treat an unknown model differently, so Codex and Gemini CLI were tested with the names of several of their models.
+
+## Isolation
+
+Two different things are easily confused:
+
+| | Environment isolation | Enforced isolation |
+| --- | --- | --- |
+| What it is | An empty home folder and ten harmless variables | Rules of the operating system for the agent and everything it starts |
+| Your keys and settings | are not found | cannot be read: home folder and keychain are refused |
+| The internet | **is not blocked** | is refused, including name lookups; only this machine can be reached |
+| Files elsewhere | can be changed | cannot be changed outside the test folder |
+| Holds if the agent goes looking | no | yes |
+
+The harness uses both. Before the first agent starts, a small program tries to break out in seven ways, and the harness stops if it succeeds. This is not a formality: the first version of the rules allowed connections to outside addresses, and that program found it. The fake model also reports any key other than the fake one, and serves as the proxy, so that attempts to reach other hosts are recorded.
+
+**The enforcement works on macOS only**, through `sandbox-exec`. On other systems the harness refuses to start agents. Use a container or machine without network and accounts there, and pass `--without-enforcement`.
+
+What the enforcement does not cover: other programs listening on this machine can be reached, and files outside your home folder can be read. The agents that were installed for a test are third-party software, and the isolation applies while the harness runs them, not to `npm install`.
+
+**Correction.** The first version of this check had environment isolation only, and its description said that nothing left the machine. That was wrong. With enforcement, Codex was seen trying to reach `chatgpt.com`, `ab.chatgpt.com`, `github.com` and `api.github.com`, OpenCode `models.dev` and `registry.npmjs.org`, and Antigravity and Gemini CLI `play.googleapis.com`. In the first version, nothing stopped such requests. The agents had an empty home folder and a fake key, and the model requests that were recorded went to the fake model, but nothing proves that no other request succeeded.
 
 ## What real agents taught us
 
 Each of these contradicted the documentation, or was missing from it, and now has a regression test in `test/hosts.test.js`.
 
-- **OpenCode runs commands it finds in a skill, without asking**, when the user starts that skill. It takes everything between `!` and a backtick and the next backtick. So ``Prefer `assert_eq!` over `assert!` `` runs the word "over". Of 1,214 different public skills, 74 contain text that would run, and in 18 of them it is ordinary prose. SkillBridge now writes such code spans with wider delimiters, which read the same and do not run.
-- **OpenCode fills in `$ARGUMENTS`, `$1` and so on**, also in code blocks and in our notes. The notes now avoid the literal form. A shell example that uses `$1` cannot be protected and is reported.
-- **OpenCode 1.17.11 ignores `disable-model-invocation`.** Its V2 documentation describes the field. The guard text is needed.
+- **OpenCode runs commands it finds in a skill, without asking**, when the user starts that skill. It takes everything between `!` and a backtick and the next backtick. So ``Prefer `assert_eq!` over `assert!` `` runs the word "over". Of 1,214 different public skills, 74 contain text that would run, and in 18 of them it is ordinary prose. SkillBridge writes such code spans with wider delimiters, which read the same and do not run.
+- **Claude Code runs a block marked with three backticks and "!" wherever it stands**: in a list, in a sentence, on one line, even inside another code block. A space before the "!" stops it. SkillBridge had covered only blocks at the start of a line, and had left them in universal exports. Codex's review found the second part.
+- **OpenCode and GitHub Copilot fill in `$ARGUMENTS`, `$1` and so on**, also in code blocks and in our notes. Copilot counts from `$0`, and both leave nothing where an argument is missing. The notes now avoid the literal form. A shell example that uses `$1` cannot be protected and is reported.
+- **OpenCode 1.17.11 ignores `disable-model-invocation`.** Its V2 documentation describes the field. The guard text is needed. Gemini CLI ignores it as well.
 - **Codex 0.180.0 never offered `update_plan`**, and says that `request_user_input` works only in Plan mode. Some models offer `request_user_input_async`. `spawn_agent` was missing for gpt-5.5. SkillBridge had taken these names from the source code; it now explains the tool and says "usually `spawn_agent`".
 - **Codex ignores `disable-model-invocation` in `SKILL.md`**, and honours `policy.allow_implicit_invocation: false` in `agents/openai.yaml`.
-- **Antigravity CLI 1.6.4 honours `disable-model-invocation`**, which its documentation does not mention. SkillBridge now writes it and keeps the guard text as well. It also has a checklist tool, `update_steps`.
+- **Antigravity CLI 1.6.4 honours `disable-model-invocation`**, which its documentation does not mention. SkillBridge writes it and keeps the guard text as well. It also has a checklist tool, `update_steps`.
+- **Gemini CLI and GitHub Copilot offer `ask_user` only in the terminal interface.** Gemini CLI had `write_todos` for one of four models. Both names are now suggested with a fallback. Gemini CLI has no command to start a skill; the model loads it with `activate_skill`.
 - **Cursor** 3.36.17 reads `user-invocable` and `argument-hint`, which its documentation does not mention. Its documentation address redirected to `docs.grok.com` on 2026-12-29, under the name Grok Build. This project keeps the id `cursor`.
 - **Claude Code** offers `AskUserQuestion` only where someone can answer. `Grep` and `Glob` are absent by default on macOS, Linux and WSL, and the task-list tools depend on the model, so none of these three is written.
 
@@ -74,6 +103,6 @@ On 2026-12-29 the compiler was run over the 1,579 `SKILL.md` files in the ten re
 - pstack's README lists 16 links between its skills in the rows that name them. SkillBridge found 15. It also found one that the table omits (`teach` uses `unslop`).
 - pstack's maintainers wrote 59 Codex policy files by hand. Starting from the original Cursor version, SkillBridge generated all 59.
 
-- In 14,157 converted `SKILL.md` files, every edit outside the notes and frontmatter was a recorded tool rename or a wider code span delimiter. None of the OpenCode or universal files contained text that OpenCode would run.
+- In 14,157 converted `SKILL.md` files, every edit outside the notes and frontmatter was a recorded tool rename, a wider code span delimiter or a space before the "!" of a load-time block. No OpenCode file contained text that OpenCode would run, unless it was written for OpenCode, and no universal file contained text that any of the known mechanisms would run.
 
 These are checks of static analysis, not of behaviour.

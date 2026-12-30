@@ -5,11 +5,14 @@ export default {
   checked: '2026-12-29',
   skillDirs: { project: '.gemini/skills', user: '~/.gemini/skills' },
   tools: {
-    'ask-user': { emit: 'ask_user' },
+    // Documented, but not offered in headless mode or in editors.
+    'ask-user': { emit: null, usually: 'ask_user' },
     delegate: { emit: 'invoke_agent' },
-    'track-tasks': { emit: 'write_todos' },
+    // Of four models tried, only gemini-2.5-pro had it.
+    'track-tasks': { emit: null, usually: 'write_todos' },
     'invoke-skill': { emit: 'activate_skill' },
-    'plan-mode': { emit: 'exit_plan_mode', accept: ['enter_plan_mode'] },
+    // Offered once plan mode is on; outside it there is enter_plan_mode.
+    'plan-mode': { emit: null, usually: 'exit_plan_mode', accept: ['enter_plan_mode'] },
     'web-search': { emit: 'google_web_search' },
     'web-fetch': { emit: 'web_fetch' },
     'read-file': { emit: 'read_file', accept: ['read_many_files'] },

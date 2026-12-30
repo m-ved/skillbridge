@@ -12,11 +12,11 @@ This project follows [Semantic Versioning](https://semver.org). Before 1.0, mino
 - `disable-model-invocation` is kept on every target: natively, in Codex's `agents/openai.yaml`, or as guard text with a warning.
 - Tool names, supported settings and skill folders for each target, with their sources.
 - Findings for bundled documents, files outside the skill, missing skills, licenses, credentials, hidden characters and piped downloads.
-- `npm run verify:hosts` checks converted skills in Claude Code, Codex, OpenCode and Antigravity against a fake model, and records evidence.
+- `npm run verify:hosts` checks converted skills in seven agents against a fake model, and records evidence. On macOS, the system enforces that they reach nothing else.
 
 ### Changed
 
-- Codex: `request_user_input` and `update_plan` are no longer written, because its sessions do not offer them. Antigravity: `disable-model-invocation` and `update_steps` are written. Cursor: `user-invocable` and `argument-hint` are kept.
+- Codex: `request_user_input` and `update_plan` are no longer written, because its sessions do not offer them. Antigravity: `disable-model-invocation` and `update_steps` are written. Cursor: `user-invocable` and `argument-hint` are kept. Gemini CLI and GitHub Copilot: `ask_user` is suggested, not asserted, and Copilot's own handling of `$ARGUMENTS` is taken into account.
 - **Breaking:** the default target is `universal`, not all targets. Use `--targets all` for the old behaviour.
 - **Breaking:** `inspect` and `convert` print text. Use `--json` for JSON, whose format is now `schemaVersion: 2`.
 - **Breaking:** the library entry point exports `convert`, `inspect`, `validate` and `writeExport` instead of `compileSkill` and `inspectSkill`.
@@ -27,6 +27,7 @@ This project follows [Semantic Versioning](https://semver.org). Before 1.0, mino
 
 ### Security
 
+- Load-time blocks of Claude Code are disarmed wherever they stand, and in universal exports too. Universal exports are safe against every known way in which a host runs text of a skill.
 - Text that OpenCode would run while loading a skill is kept from running, in OpenCode and universal exports. Before, a harmless Cursor or Codex skill could run a command there.
 - `writeExport` refuses targets, names and file paths that would leave the output folder. Before, a program that passed its own values could write elsewhere. The command line was not affected.
 

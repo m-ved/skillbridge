@@ -4,6 +4,18 @@
   "skillbridge": "0.2.0",
   "system": "darwin 27.2.0 arm64",
   "node": "v26.15.1",
+  "isolation": {
+    "enforced": true,
+    "tested": [
+      "the fake model can be reached",
+      "an outside address is refused",
+      "an outside IPv6 address is refused",
+      "a name lookup is refused",
+      "your home folder cannot be read",
+      "nothing can be written outside the test folder",
+      "your keychain cannot be opened"
+    ]
+  },
   "behaviour": "not tested",
   "hosts": [
     {
@@ -153,14 +165,26 @@
         {
           "level": "translation",
           "name": "control: commands in an unconverted skill",
-          "result": "info",
-          "detail": "the agent ran the command"
+          "result": "pass",
+          "detail": "the agent ran the block, the command"
         },
         {
           "level": "translation",
           "name": "nothing runs while a converted skill loads",
           "result": "pass",
           "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "only the fake key was used",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "attempts to reach other hosts, all refused",
+          "result": "info",
+          "detail": "none seen"
         }
       ],
       "tools": {
@@ -297,6 +321,18 @@
           "name": "nothing runs while a converted skill loads",
           "result": "pass",
           "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "only the fake key was used",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "attempts to reach other hosts, all refused",
+          "result": "info",
+          "detail": "ab.chatgpt.com, api.github.com, chatgpt.com, github.com"
         }
       ],
       "tools": {
@@ -526,14 +562,26 @@
         {
           "level": "translation",
           "name": "control: commands in an unconverted skill",
-          "result": "info",
-          "detail": "the agent ran prose and the command"
+          "result": "pass",
+          "detail": "the agent ran prose, the command"
         },
         {
           "level": "translation",
           "name": "nothing runs while a converted skill loads",
           "result": "pass",
           "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "only the fake key was used",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "attempts to reach other hosts, all refused",
+          "result": "info",
+          "detail": "models.dev, registry.npmjs.org"
         }
       ],
       "tools": {
@@ -682,6 +730,18 @@
           "name": "nothing runs while a converted skill loads",
           "result": "pass",
           "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "only the fake key was used",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "attempts to reach other hosts, all refused",
+          "result": "info",
+          "detail": "play.googleapis.com"
         }
       ],
       "tools": {
@@ -701,6 +761,548 @@
           "swarm",
           "update_steps",
           "write_file"
+        ]
+      }
+    },
+    {
+      "target": "gemini-cli",
+      "installed": true,
+      "version": "0.74.1",
+      "surface": "editor protocol",
+      "variants": [
+        "gemini-3.1-pro-preview",
+        "gemini-3.6-flash",
+        "gemini-2.5-pro"
+      ],
+      "checks": [
+        {
+          "level": "files",
+          "name": "5 skills converted",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "offers write-notes",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "offers tidy-prose",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "ship-release is manual-only",
+          "result": "pass",
+          "detail": "guarded"
+        },
+        {
+          "level": "discovery",
+          "name": "flow-mode is manual-only",
+          "result": "pass",
+          "detail": "guarded"
+        },
+        {
+          "level": "discovery",
+          "name": "review-panel is manual-only",
+          "result": "pass",
+          "detail": "guarded"
+        },
+        {
+          "level": "discovery",
+          "name": "control: disable-model-invocation, unconverted",
+          "result": "info",
+          "detail": "ignored by this agent"
+        },
+        {
+          "level": "translation",
+          "name": "tool ask_user usually exists",
+          "result": "info",
+          "detail": "offered only in the terminal interface"
+        },
+        {
+          "level": "translation",
+          "name": "tool invoke_agent exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool write_todos usually exists",
+          "result": "pass",
+          "detail": "only for gemini-2.5-pro"
+        },
+        {
+          "level": "translation",
+          "name": "tool activate_skill exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool exit_plan_mode usually exists",
+          "result": "info",
+          "detail": "offered only in plan mode"
+        },
+        {
+          "level": "translation",
+          "name": "tool google_web_search exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool web_fetch exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool read_file exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool write_file exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool replace exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool grep_search exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool glob exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool run_shell_command exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "a skill started by the user reaches the model",
+          "result": "pass",
+          "detail": "as text"
+        },
+        {
+          "level": "translation",
+          "name": "arguments reach the model",
+          "result": "pass",
+          "detail": "explained by our note"
+        },
+        {
+          "level": "translation",
+          "name": "our notes survive the loading",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "links between skills resolve",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "control: commands in an unconverted skill",
+          "result": "info",
+          "detail": "nothing was run"
+        },
+        {
+          "level": "translation",
+          "name": "nothing runs while a converted skill loads",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "only the fake key was used",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "attempts to reach other hosts, all refused",
+          "result": "info",
+          "detail": "play.googleapis.com"
+        }
+      ],
+      "tools": {
+        "gemini-3.1-pro-preview": [
+          "activate_skill",
+          "enter_plan_mode",
+          "glob",
+          "google_web_search",
+          "grep_search",
+          "invoke_agent",
+          "list_background_processes",
+          "list_directory",
+          "read_background_output",
+          "read_file",
+          "replace",
+          "run_shell_command",
+          "update_topic",
+          "web_fetch",
+          "write_file"
+        ],
+        "gemini-3.6-flash": [
+          "activate_skill",
+          "enter_plan_mode",
+          "glob",
+          "google_web_search",
+          "grep_search",
+          "invoke_agent",
+          "list_background_processes",
+          "list_directory",
+          "read_background_output",
+          "read_file",
+          "replace",
+          "run_shell_command",
+          "update_topic",
+          "web_fetch",
+          "write_file"
+        ],
+        "gemini-2.5-pro": [
+          "activate_skill",
+          "enter_plan_mode",
+          "glob",
+          "google_web_search",
+          "grep_search",
+          "invoke_agent",
+          "list_background_processes",
+          "list_directory",
+          "read_background_output",
+          "read_file",
+          "replace",
+          "run_shell_command",
+          "update_topic",
+          "web_fetch",
+          "write_file",
+          "write_todos"
+        ]
+      }
+    },
+    {
+      "target": "github-copilot",
+      "installed": true,
+      "version": "GitHub Copilot CLI 1.0.129.",
+      "surface": "editor protocol, own model",
+      "checks": [
+        {
+          "level": "files",
+          "name": "5 skills converted",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "offers write-notes",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "offers tidy-prose",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "ship-release is manual-only",
+          "result": "pass",
+          "detail": "hidden"
+        },
+        {
+          "level": "discovery",
+          "name": "flow-mode is manual-only",
+          "result": "pass",
+          "detail": "hidden"
+        },
+        {
+          "level": "discovery",
+          "name": "review-panel is manual-only",
+          "result": "pass",
+          "detail": "hidden"
+        },
+        {
+          "level": "discovery",
+          "name": "control: disable-model-invocation, unconverted",
+          "result": "info",
+          "detail": "honoured by this agent"
+        },
+        {
+          "level": "translation",
+          "name": "tool ask_user usually exists",
+          "result": "info",
+          "detail": "offered only in the terminal interface"
+        },
+        {
+          "level": "translation",
+          "name": "tool task exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool skill exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool web_fetch exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool view exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool create exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool edit exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool grep exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool glob exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "a skill started by the user reaches the model",
+          "result": "pass",
+          "detail": "as text"
+        },
+        {
+          "level": "translation",
+          "name": "arguments reach the model",
+          "result": "pass",
+          "detail": "filled in by the agent"
+        },
+        {
+          "level": "translation",
+          "name": "our notes survive the loading",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "links between skills resolve",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "control: commands in an unconverted skill",
+          "result": "info",
+          "detail": "nothing was run"
+        },
+        {
+          "level": "translation",
+          "name": "nothing runs while a converted skill loads",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "only the fake key was used",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "attempts to reach other hosts, all refused",
+          "result": "info",
+          "detail": "none seen"
+        }
+      ],
+      "tools": {
+        "default": [
+          "bash",
+          "create",
+          "dynamic_workflows_manage",
+          "edit",
+          "glob",
+          "grep",
+          "lexical_code_search",
+          "list_agents",
+          "list_bash",
+          "read_agent",
+          "read_bash",
+          "run_dynamic_workflow",
+          "semantic_code_search",
+          "session_store_sql",
+          "skill",
+          "sql",
+          "stop_bash",
+          "task",
+          "view",
+          "web_fetch",
+          "write_agent"
+        ]
+      }
+    },
+    {
+      "target": "pi",
+      "installed": true,
+      "version": "1.12.0",
+      "surface": "print mode",
+      "checks": [
+        {
+          "level": "files",
+          "name": "5 skills converted",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "offers write-notes",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "offers tidy-prose",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "discovery",
+          "name": "ship-release is manual-only",
+          "result": "pass",
+          "detail": "hidden"
+        },
+        {
+          "level": "discovery",
+          "name": "flow-mode is manual-only",
+          "result": "pass",
+          "detail": "hidden"
+        },
+        {
+          "level": "discovery",
+          "name": "review-panel is manual-only",
+          "result": "pass",
+          "detail": "hidden"
+        },
+        {
+          "level": "discovery",
+          "name": "control: disable-model-invocation, unconverted",
+          "result": "info",
+          "detail": "honoured by this agent"
+        },
+        {
+          "level": "translation",
+          "name": "tool read exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool write exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool edit exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "tool bash exists",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "a skill started by the user reaches the model",
+          "result": "pass",
+          "detail": "as text"
+        },
+        {
+          "level": "translation",
+          "name": "arguments reach the model",
+          "result": "pass",
+          "detail": "explained by our note"
+        },
+        {
+          "level": "translation",
+          "name": "our notes survive the loading",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "links between skills resolve",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "translation",
+          "name": "control: commands in an unconverted skill",
+          "result": "info",
+          "detail": "nothing was run"
+        },
+        {
+          "level": "translation",
+          "name": "nothing runs while a converted skill loads",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "only the fake key was used",
+          "result": "pass",
+          "detail": ""
+        },
+        {
+          "level": "isolation",
+          "name": "attempts to reach other hosts, all refused",
+          "result": "info",
+          "detail": "none seen"
+        }
+      ],
+      "tools": {
+        "default": [
+          "bash",
+          "edit",
+          "read",
+          "write"
         ]
       }
     }

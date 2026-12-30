@@ -26,6 +26,6 @@ export default {
   // Documented for V2 only; V1 ignores the field, so the written guard is kept as well.
   partial: { manualOnly: 'only OpenCode V2 documents this field' },
   // When the user starts a skill as a command. A skill that the model loads is not expanded.
-  expands: { arguments: 'when-started', commands: 'anywhere' },
+  expands: { arguments: 'when-started', commands: ['opencode'] },
   signals: { dir: '.opencode', manifest: null, fields: [], patterns: [/\bopencode\.jsonc?\b/] }
 };
