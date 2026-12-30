@@ -22,9 +22,15 @@ let browser, site, folder, starting = null;
 const start = () => starting ??= (async () => {
   folder = await fs.mkdtemp(path.join(os.tmpdir(), 'skillbridge-site-'));
   await build(path.join(folder, 'dist'));
-  [site, browser] = await Promise.all([serve(path.join(folder, 'dist')), openBrowser()]);
+  // One after the other, so that each is known here, and is closed below, also if the next one fails.
+  site = await serve(path.join(folder, 'dist'));
+  browser = await openBrowser();
 })();
-after(async () => { await browser?.close(); await site?.close(); if (folder) await fs.rm(folder, { recursive: true, force: true }); });
+after(async () => {
+  try { await browser?.close(); } finally {
+    try { await site?.close(); } finally { if (folder) await fs.rm(folder, { recursive: true, force: true }); }
+  }
+});
 
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8' }).trim();
 async function repository(t, files, prepare = () => {}) {

@@ -1,7 +1,9 @@
 // The playground without a browser: that it uses the compiler as it is, that the
 // browser versions of Node.js modules are right, and that the limits hold.
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test, { before, after } from 'node:test';
@@ -259,4 +261,21 @@ test('the local preview shows its own folder, to this computer only', async t =>
   const http = await import('node:http'), { port } = new URL(server.url);
   const status = await new Promise(resolve => http.get({ host: '127.0.0.1', port, headers: { host: 'evil.example' } }, r => { r.resume(); resolve(r.statusCode); }));
   assert.equal(status, 403, 'another website cannot use its own name for it');
+});
+
+// ---- The tests in a browser, without a browser
+
+test('a browser that does not start fails the tests at once, and leaves nothing behind', { skip: typeof WebSocket === 'undefined' && 'needs Node.js 22' }, async t => {
+  // One that ends at once, on every system, and one that is not there.
+  for (const browser of [process.execPath, path.join(ROOT, 'no-such-browser')]) {
+    const temporary = await workspace(t), { NODE_TEST_CONTEXT, ...env } = process.env, started = Date.now();
+    const child = spawn(process.execPath, ['--test', '--test-name-pattern=first visit|a link fills in', 'test/playground-browser.test.js'], { cwd: ROOT, env: { ...env, CHROME_PATH: browser, TMPDIR: temporary, TEMP: temporary, TMP: temporary } });
+    let output = '';
+    child.stdout.on('data', data => { output += data; });
+    const timer = setTimeout(() => child.kill('SIGKILL'), 40_000), [code, signal] = await once(child, 'close');
+    clearTimeout(timer);
+    assert.deepEqual([code, signal], [1, null], `it did not end by itself after ${Date.now() - started} ms\n${output}`);
+    assert.match(output, /The browser (?:ended with|could not be started)/, 'and it says why');
+    assert.deepEqual((await fs.readdir(temporary)).filter(name => name.startsWith('skillbridge-')), []);
+  }
 });

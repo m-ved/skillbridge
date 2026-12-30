@@ -44,12 +44,19 @@ export function fakeGitHub(repositories, change = () => null) {
 export async function openBrowser() {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'skillbridge-chrome-'));
   const child = spawn(findBrowser(), ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', `--user-data-dir=${dir}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  let timer;
   const address = await new Promise((resolve, reject) => {
     let text = '';
-    const timer = setTimeout(() => reject(new Error('The browser did not start: ' + text.slice(-500))), 30_000);
-    child.stderr.on('data', data => { text += data; const found = text.match(/ws:\/\/([^/\s]+)/); if (found) { clearTimeout(timer); resolve(found[1]); } });
-    child.once('exit', code => { clearTimeout(timer); reject(new Error(`The browser ended with ${code}: ${text.slice(-500)}`)); });
-  });
+    timer = setTimeout(() => reject(new Error('The browser did not start: ' + text.slice(-500))), 30_000);
+    child.stderr.on('data', data => { text += data; const found = text.match(/ws:\/\/([^/\s]+)/); if (found) resolve(found[1]); });
+    child.once('error', error => reject(new Error(`The browser could not be started: ${error.message}`)));
+    child.once('exit', code => reject(new Error(`The browser ended with ${code}: ${text.slice(-500)}`)));
+  }).catch(async error => {
+    // Whoever called gets nothing to close, so it has to happen here.
+    child.kill('SIGKILL');
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {});
+    throw error;
+  }).finally(() => clearTimeout(timer));
   // Neither may the browser keep the tests from ending, nor stay behind when they do.
   child.unref();
   child.stderr.unref();
