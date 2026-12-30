@@ -10,6 +10,10 @@ Move your agent skills between Claude Code, Codex, Cursor and five more,<br>with
 [![License: MIT](https://img.shields.io/badge/license-MIT-2EA043.svg)](LICENSE)
 [![Status: experimental](https://img.shields.io/badge/status-experimental%20v0.2-E8A23B.svg)](#what-is-tested-and-what-is-not)
 
+![25-second video: a deploy skill says "only when I ask". Copied to Codex, the rule is ignored and the skill is offered to the AI. Converted with one SkillBridge command, it is hidden until you ask.](https://raw.githubusercontent.com/m-ved/skillbridge/refs/heads/media/skillbridge.gif)
+
+<sub>25 seconds, no sound. [Download in HD](https://github.com/m-ved/skillbridge/raw/refs/heads/media/skillbridge.mp4) (MP4, 1.5 MB)</sub>
+
 </div>
 
 Try it on any skill repository. There is nothing to install, and it changes nothing:
