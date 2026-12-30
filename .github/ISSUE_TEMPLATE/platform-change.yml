@@ -1,0 +1,16 @@
+name: A platform changed, or is missing
+description: A tool, setting or folder in a platform file is out of date, or a new platform should be supported.
+labels: [platform]
+body:
+  - type: input
+    id: platform
+    attributes: { label: Platform and version }
+    validations: { required: true }
+  - type: textarea
+    id: change
+    attributes: { label: What is different? }
+    validations: { required: true }
+  - type: input
+    id: source
+    attributes: { label: Source, description: "Link to official documentation or source code" }
+    validations: { required: true }

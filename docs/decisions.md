@@ -1,0 +1,39 @@
+# Decisions
+
+Newest first. Add an entry when a choice would otherwise look arbitrary to the next maintainer.
+
+## 9. No `doctor` command
+
+It was proposed for the CLI. Every check it could make is already part of `inspect`, `validate` or a clear error message, such as a missing `git`. Reconsider when there is a problem that only it could find.
+
+## 8. Load checks use offline commands, and are not part of CI
+
+`scripts/verify-hosts.js` runs installed agents with an empty home folder and debug commands that call no model. It costs nothing and touches no personal configuration. The agents are not installed in CI because their versions and installers would make unrelated pull requests fail.
+
+## 7. A missing name is `null`, never a guess
+
+Where a tool name depends on the version, model or operating system, the platform file says `emit: null`, and the skill gets a note. A wrong name sounds certain and fails at run time.
+
+## 6. Permission grants never cross hosts
+
+`allowed-tools: Bash(*)` pre-approves commands. The names and matching rules differ per host, and the person converting a skill did not write the grant. Dropping it costs an approval prompt; keeping it could cost much more. Restrictions go the other way and are kept as instructions.
+
+## 5. GitHub sources are read from Git objects, without a checkout
+
+A checkout would let a repository create symlinks, run configured filters, or use names that collide on macOS and Windows. Reading blobs avoids all of these. The cost is a dependency on the `git` program, which this audience has.
+
+## 4. Duplicate skill names stop a conversion
+
+Large repositories hold copies of one skill for several hosts or languages. Choosing one silently would be wrong about half of the time, so the error lists the folders and asks for a narrower source. `inspect` still shows them all.
+
+## 3. Rename tools, but do not paraphrase them
+
+Version 0.1 replaced `AskUserQuestion` with "the available user-question mechanism". Even with careful grammar rules, results on real skills included "a second the user-question tool" and English phrases inside Japanese sentences. Now a tool is renamed only when the target has a name for it. Otherwise the text stays and a note explains the term. Two mature collections, pstack and superpowers, use the same approach by hand.
+
+## 2. "No host-specific constructs" is a result, not a failure
+
+Version 0.1 reported 1,384 of 1,548 public skills as "unknown", mostly because there was nothing to find. Such a skill is portable already, and is now called `universal` and copied unchanged. "Several hosts" is a separate result that asks for `--source`.
+
+## 1. Plain JavaScript and one dependency
+
+There is no build step, so the code that runs is the code in the repository. `yaml` is needed because hand-written YAML parsing is a source of security bugs. The diff, Markdown segmenter and argument parsing are small enough to own or are built into Node.js.

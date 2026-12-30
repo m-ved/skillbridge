@@ -1,0 +1,19 @@
+name: A skill converts badly
+description: The output is wrong, something was lost without a warning, or a finding is false.
+labels: [conversion]
+body:
+  - type: input
+    id: skill
+    attributes: { label: Skill, description: "A link with a commit, or paste a minimal SKILL.md below" }
+    validations: { required: true }
+  - type: input
+    id: command
+    attributes: { label: Command, placeholder: "skillbridge diff ./skill --target codex" }
+    validations: { required: true }
+  - type: textarea
+    id: result
+    attributes: { label: What happened, and what did you expect?, description: Remove anything private from reports before pasting them. }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Output of "skillbridge --version" and "node --version" }

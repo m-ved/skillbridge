@@ -1,0 +1,32 @@
+# Changelog
+
+This project follows [Semantic Versioning](https://semver.org). Before 1.0, minor versions may contain breaking changes.
+
+## 0.2.0 (unreleased)
+
+### Added
+
+- Collections: every skill in a folder or plugin, links between them, and `--skill` to choose.
+- GitHub sources: `owner/repo[/path][@ref]` and URLs, with the exact commit in the report.
+- `diff` command, `--universal`, `--json`, and a readable report by default.
+- `disable-model-invocation` is kept on every target: natively, in Codex's `agents/openai.yaml`, or as guard text with a warning.
+- Tool names, supported settings and skill folders for each target, with their sources.
+- Findings for bundled documents, files outside the skill, missing skills, licenses, credentials, hidden characters and piped downloads.
+- `npm run verify:hosts` loads converted examples in Codex, OpenCode and Claude Code.
+
+### Changed
+
+- **Breaking:** the default target is `universal`, not all targets. Use `--targets all` for the old behaviour.
+- **Breaking:** `inspect` and `convert` print text. Use `--json` for JSON, whose format is now `schemaVersion: 2`.
+- **Breaking:** the library entry point exports `convert`, `inspect`, `validate` and `writeExport` instead of `compileSkill` and `inspectSkill`.
+- Tools without a documented name on the target are explained in a note and no longer paraphrased in the text.
+- Skills that need no change are copied byte for byte.
+- `validate` reports every problem, including fields outside the specification.
+
+### Fixed
+
+- The problems listed in [docs/audit-v0.1.md](docs/audit-v0.1.md).
+
+## 0.1.0
+
+First implementation: one local skill, Cursor and Claude Code tool names, nine similar outputs.

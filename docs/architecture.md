@@ -1,42 +1,49 @@
-# Design and architecture
+# Architecture
 
-## Compiler contract
+```text
+local folder ─┐
+              ├─> tree ──> skills ──> IR ──> emit(target) ──> files + report
+GitHub commit ┘   sources/  ir.js    ir.js   emit.js           compile.js
+                               ▲               ▲
+                               └─ platforms/*.js ─┘
+```
 
-A source directory contains one SKILL.md file and optional resources. The compiler validates basic Agent Skills frontmatter, inventories regular files, and detects or accepts an explicit source-platform tag.
+| Part | Responsibility |
+| --- | --- |
+| `src/sources/` | One read-only `Tree` interface over a folder or a Git commit. Nothing later knows which it was. |
+| `src/ir.js` | Finds skills, collects their files under limits, and builds the intermediate representation. |
+| `src/analysis/` | Pure functions over text: origin, tools, placeholders, references, license, security. |
+| `src/platforms/` | One data file per platform, used both to read skills written for it and to write skills for it. |
+| `src/emit.js` | Turns IR and one target into files, changes and diagnostics. All target decisions are here. |
+| `src/compile.js` | Public operations, the report, and writing to disk. |
+| `src/cli.js`, `report.js`, `diff.js` | Terminal interface. |
 
-1. **Parse:** YAML frontmatter becomes structured metadata with an independent Markdown body. Reject invalid names, duplicate keys, invalid required types and excessive alias expansion.
-2. **Normalize:** Retain portable fields; record unsupported fields separately. Map only recognized source tool tokens to capability-language descriptions. Fenced code remains unchanged.
-3. **Diagnose:** Report unresolved host paths, slash commands, model identifiers, dynamic arguments, interpolation and known automation references. Diagnostics are heuristic, not exhaustive.
-4. **Export:** Render valid portable SKILL.md metadata for requested targets, add platform guidance, and copy resources without executing them. Export to a new directory, never modify the input.
-5. **Report:** Record SHA-256 input hashes, selected source evidence, target variants, applied rule counts, omitted host-specific metadata, and diagnostics.
+## Intermediate representation
 
-## Extending adapters
+`Skill` in `src/ir.js` is the full definition. The IR records what a skill *needs*, independent of any target:
 
-- Source adapters belong in a source-specific mapping table.
-- Prefer explicit tokens with narrow matching, preserving code examples and source intent.
-- Add a test fixture for every new mapping.
-- Preserve unresolved semantics in diagnostics; do not fake host capability parity.
-- Keep permission changes, hooks, and model substitutions reviewable and off by default.
+- **Policy**: who may start the skill, arguments, file scope, permission grants and restrictions, model, forked context, hooks.
+- **Tools**: every reference with its capability, position, and kind: a mention, inside code, or a call.
+- **Substitutions**: placeholders and load-time commands.
+- **Dependencies**: sibling skills, and skills that are not in the source.
+- **Files** with SHA-256, **license**, **origin** with evidence, and **diagnostics** that hold for every target.
 
-## What the next architecture needs
+A capability (`ask-user`, `delegate`, `shell`) is the meeting point between platforms. Adding a platform means mapping its tool names to capabilities, never to another platform.
 
-Move from lexical mappings to a typed capability intermediate representation with source spans, target support levels, and explicit fallback policy. Add dependency discovery across skills, an asset/reference graph, license provenance, and a native emitter per coding agent. Introduce runtime conformance tests before labeling a conversion verified.
+## Rules the emitter follows
 
-Potential future capability layers:
+1. **Same platform, or nothing to change: copy byte for byte.**
+2. **Rename a tool only when it is safe**: the target documents a name, the reference is a plain mention, and the sentence is not about a named host. Otherwise leave the text and add a note.
+3. **Keep a setting natively if the target has it. Otherwise turn it into an instruction. Always report it.**
+4. **Never transfer a permission grant to another host.** Restrictions are carried over as instructions.
+5. **Validate every output before returning it.** An invalid result is an internal error, never a file.
 
-- User clarification and approvals
-- File inspection and edits
-- Shell and web access
-- Task tracking
-- Subagent spawn, join, cancellation and limits
-- Model selection and fallback
-- Hooks and lifecycle events
-- Skill invocation and command routing
+Notes sit between `skillbridge:begin` and `skillbridge:end` comments, so a second conversion replaces them.
 
-Adapting these layers requires verified host APIs and permission models. No universal runtime behavior should be claimed solely from a successful Markdown rewrite.
+## Diagnostics
 
-## References
+A `warning` means that behaviour is lost or a person should check something, and the output's status becomes `review`. An `info` entry records a complete adaptation or a harmless loss. `--strict` fails on warnings only.
 
-- https://agentskills.io/specification — open Agent Skills format
-- https://github.com/cursor/plugins/tree/main/pstack — example of platform-first workflows and adaptation documentation
-- https://github.com/backnotprop/pstack — independent portable mirror
+## Determinism
+
+Entries are sorted by bytes, and reports contain no time, local path or environment data. The same input and version always give the same output; tests compare complete runs.

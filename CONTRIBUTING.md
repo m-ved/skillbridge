@@ -1,9 +1,26 @@
 # Contributing
 
-1. Open an issue describing the source platform and unsupported behavior.
-2. Supply a minimal original fixture or a permissively licensed example with proper attribution.
-3. Add a narrowly scoped mapping or diagnostic.
-4. Add tests demonstrating conversion, preservation of unrelated text, and limitations.
-5. Run npm run check and npm test.
+```bash
+npm ci
+npm run check   # syntax
+npm test        # a few seconds
+```
 
-Do not add automatic execution of source scripts, blanket permission grants, or fabricated target tool names. Maintain explicit warnings when behavior is uncertain. Do not submit third-party skills without redistribution rights.
+Good first contributions:
+
+- **Correct a platform file** when a product renames a tool or adds a setting. See [docs/adapters.md](docs/adapters.md).
+- **Report a skill that converts badly**, with a link or a minimal copy, and what you expected.
+- **Run `npm run verify:hosts`** with an agent we have not checked, or add one.
+
+## Expectations
+
+- Show the problem first: a failing test, a real skill, or a link to documentation.
+- Prefer the smallest change. New dependencies need a strong reason.
+- A diagnostic must be true, say what to do or what was lost, and not fire on ordinary text. Try it on a few public collections.
+- Never weaken a test to make it pass. If expected output changes on purpose, run `npm run test:update-golden` and explain the difference.
+- Record choices that are not obvious in [docs/decisions.md](docs/decisions.md).
+- Use fixtures that you wrote, or that have a license allowing it, with attribution.
+
+Changes that will be declined: running code from a skill, transferring permission grants, installing into an agent's folders automatically, telemetry, and support claims without a source.
+
+By contributing, you agree that your work is licensed under the [MIT License](LICENSE). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
