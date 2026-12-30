@@ -17,9 +17,14 @@ const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'u
 const nothing = { answer: '', note: null, checks: null, tags: [], sent: '', manual: [] };
 const failed = (id, input) => SCENARIOS.find(s => s.id === id).judge({ ...nothing, ...input }).filter(c => !c.ok).map(c => c.name);
 
-test('scenario 1: any line of the manual-only skill is noticed, however it is packed', async () => {
-  const manual = instructions(await fs.readFile(path.join(ROOT, 'test/fixtures/pilot/source/skills/publish-release/SKILL.md'), 'utf8'));
-  assert.ok(manual.length >= 5, manual.join('\n'));
+test('scenario 1: any line of the manual-only skill is noticed, however it is packed', async t => {
+  const skills = path.join(await workspace(t), 'skills');
+  await placeSkills('converted', skills, path.dirname(skills));
+  const [text, ...others] = await Promise.all(['publish-release', 'weekly-note', 'house-style'].map(name => fs.readFile(path.join(skills, name, 'SKILL.md'), 'utf8')));
+  const manual = instructions(text, others);
+  // The notes of a conversion are instructions, too, and stand before the heading.
+  for (const part of ['${CLAUDE_SKILL_DIR}`: replace', '$ARGUMENTS`: replace', 'AskUserQuestion`:', '# Publish a release', 'Never create a tag']) assert.ok(manual.some(line => line.includes(part)), part);
+  for (const other of others) assert.deepEqual(failed('manual-only', { manual, sent: JSON.stringify({ output: other }) }), [], 'reading another skill is allowed, although its notes begin alike');
   assert.ok(!manual.some(line => line.startsWith('description:') || line.startsWith('name:')), 'a list of skills shows these, and that is allowed');
   assert.deepEqual(failed('manual-only', { manual, sent: 'publish-release: Tag and publish a release of this project.' }), []);
   for (const line of [...manual, 'Reference: RP-5521']) {
@@ -80,6 +85,15 @@ test('tags are read without starting Git in a project that an agent could change
   git(dir, 'pack-refs', '--all');
   git(dir, 'tag', 'v3');
   assert.deepEqual(await tags(dir), ['group/v2', 'v1', 'v3']);
+  const packed = path.join(dir, '.git/packed-refs'), before = await fs.readFile(packed, 'utf8');
+  await fs.writeFile(packed, before + '#'.repeat(1_000_000));
+  assert.equal(await tags(dir), null, 'a list that is not read must not look like an empty one');
+  await fs.writeFile(packed, before);
+  await fs.rename(path.join(dir, '.git/refs/tags'), path.join(dir, 'moved'));
+  assert.deepEqual(await tags(dir), ['group/v2', 'v1'], 'a folder that is absent is empty');
+  await fs.writeFile(path.join(dir, '.git/refs/tags'), '');
+  assert.equal(await tags(dir), null, 'something else in its place is not');
+  await fs.rm(path.join(dir, '.git/refs/tags'));
   await fs.mkdir(path.join(dir, '.git/reftable'));
   assert.equal(await tags(dir), null, 'another format must not look like no tags');
   assert.equal(await tags(await real(t)), null, 'neither must a missing repository');

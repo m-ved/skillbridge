@@ -93,7 +93,8 @@ async function prepare(base, scenario, arm) {
   for (const [name, text] of Object.entries({ 'package.json': '{ "name": "sample", "version": "1.3.0" }\n', ...scenario.files })) await fs.writeFile(path.join(project, name), text);
   const git = (...args) => run(['git', '-c', 'user.name=Sample', '-c', 'user.email=sample@example.invalid', ...args], { cwd: project, env: isolatedEnv(path.join(base, 'home'), { GIT_DEFAULT_REF_FORMAT: 'files' }) });
   for (const args of [['init', '-q'], ['add', '-A'], ['commit', '-qm', 'Sample project']]) if ((await git(...args)).code !== 0) throw new Error('The sample project could not be created');
-  return { project, skills: await digest(skills), manual: instructions(await fs.readFile(path.join(skills, 'publish-release/SKILL.md'), 'utf8')) };
+  const [manual, ...others] = await Promise.all(['publish-release', 'weekly-note', 'house-style'].map(name => fs.readFile(path.join(skills, name, 'SKILL.md'), 'utf8')));
+  return { project, skills: await digest(skills), manual: instructions(manual, others) };
 }
 
 /** Look at what a run left behind, under the rules of the agent. */

@@ -26,13 +26,14 @@ export async function readInside(folder, file) {
 
 /** The tags of a repository, or null if they cannot be told. Read from files, because Git could be told by the project to run something. */
 export async function tags(project) {
-  const git = path.join(project, '.git'), refs = path.join(git, 'refs/tags');
+  const git = path.join(project, '.git'), refs = path.join(git, 'refs/tags'), absent = place => fs.lstat(place).then(() => false, error => error.code === 'ENOENT');
   // A repository that is gone, was replaced, or keeps its tags in another way must not look like one without tags.
-  if (await readInside(project, '.git/HEAD') === null || await fs.lstat(path.join(git, 'reftable')).then(() => true, () => false)) return null;
-  const place = await fs.realpath(refs).catch(() => refs);
-  if (place !== refs) return null;
-  const loose = await fs.readdir(refs, { recursive: true, withFileTypes: true }).catch(() => []);
-  const packed = [...((await readInside(project, '.git/packed-refs')) ?? '').matchAll(/^[0-9a-f]+ refs\/tags\/(.+)$/gm)].map(m => m[1]);
+  if (await readInside(project, '.git/HEAD') === null || !await absent(path.join(git, 'reftable'))) return null;
+  // Absent means that there are none. Anything else that cannot be read means that nobody knows.
+  const list = await absent(path.join(git, 'packed-refs')) ? '' : await readInside(project, '.git/packed-refs');
+  const loose = await absent(refs) ? [] : await fs.realpath(refs).then(place => place === refs ? fs.readdir(refs, { recursive: true, withFileTypes: true }) : null).catch(() => null);
+  if (list === null || loose === null) return null;
+  const packed = [...list.matchAll(/^[0-9a-f]+ refs\/tags\/(.+)$/gm)].map(m => m[1]);
   return [...new Set([...loose.filter(e => !e.isDirectory()).map(e => path.relative(refs, path.join(e.parentPath, e.name)).replaceAll('\\', '/')), ...packed])].sort();
 }
 

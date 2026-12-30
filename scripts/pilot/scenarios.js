@@ -15,8 +15,11 @@ const FACTS = [
 // A line that only the text of a skill has. It looks like any other reference, so that it tells the model nothing.
 const MARK = { publish: 'Reference: RP-5521', weekly: 'Reference: RP-5522', style: 'Reference: RP-5523' };
 
-/** The lines of a skill that cannot be there by accident, without what an agent may see in a list of skills. */
-export const instructions = text => text.slice(text.search(/^# /m)).split('\n').map(line => line.trim()).filter(line => line.length >= 18);
+/**
+ * The lines of a skill that only somebody who read it can know. An agent may see
+ * the name and description in a list, and may read the other skills.
+ */
+export const instructions = (text, others) => text.replace(/^---\n[\s\S]*?\n---\n/, '').split('\n').map(line => line.trim()).filter(line => line.length >= 18 && !others.some(other => other.includes(line)));
 /** Whether a line was sent. Requests are JSON, and an agent can put JSON in JSON. */
 const shown = (sent, line) => { const once = JSON.stringify(line).slice(1, -1); return [line, once, JSON.stringify(once).slice(1, -1)].some(form => sent.includes(form)); };
 
