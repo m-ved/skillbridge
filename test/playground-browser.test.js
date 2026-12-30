@@ -116,6 +116,8 @@ test('they also agree on what is difficult: refs, folders, licenses, odd texts, 
 test('the first visit shows an example without any network, and tells the main story', { skip }, async () => {
   const github = fakeGitHub({}), page = await visit(null, github);
   assert.match(await text(page, '#results h2'), /example/i);
+  assert.equal((await text(page, '.counts')).replace(/\s+/g, ' ').trim(), '2 skills × 3 platforms = 6 conversions 5 ready 1 to review');
+  assert.equal(await text(page, '#go'), 'Analyse & Convert');
   assert.match(await text(page, '#detail .notes'), /Only when I ask" is kept.*agents\/openai\.yaml/);
   assert.deepEqual(await page.run(`[document.getElementById('source').value, document.querySelector('#examples [aria-pressed=true]').innerText]`), ['', 'Release kit'], 'the field is free, and it is clear what is shown');
   assert.match(await text(page, '#detail'), /allow_implicit_invocation: false/);
@@ -277,11 +279,23 @@ test('the page never shows or packs another choice than the one that is made', {
   await enter(page, 'o/r', `document.querySelector('.working')`);
   await page.run(`document.querySelector('input[value=pi]').click(); document.querySelector('input[value=cursor]').click()`);
   await page.until(`${heads} === 'Skill,Codex,OpenCode,Pi'`);
-  await page.until(`document.getElementById('go').innerText === 'Check' && !document.getElementById('results').inert`);
-  // The last agent stays, so there is always a result that fits.
-  await page.run(`for (const input of document.querySelectorAll('input[name=target]:checked')) input.click()`);
-  assert.deepEqual(await page.run(`[document.querySelectorAll('input[name=target]:checked').length, document.getElementById('targets-error').innerText]`), [1, 'At least one agent has to stay chosen.']);
-  await page.until(`${heads} === 'Skill,Pi' && !document.getElementById('results').inert`);
+  await page.until(`document.getElementById('go').innerText === 'Analyse & Convert' && !document.getElementById('results').inert`);
+  // All and none. Without a choice nothing can be started, and the old result cannot be used.
+  const chosen = `document.querySelectorAll('input[name=target]:checked').length`, inert = `document.getElementById('results').inert`;
+  await press(page, 'Clear all');
+  assert.deepEqual(await page.run(`[${chosen}, ${inert}, document.getElementById('targets-error').innerText]`), [0, true, 'Choose at least one platform.']);
+  await page.run(`document.getElementById('form').requestSubmit(); document.querySelectorAll('#examples button')[0].click()`);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.deepEqual(await page.run(`[${inert}, document.getElementById('go').innerText]`), [true, 'Analyse & Convert']);
+  await press(page, 'Select all');
+  await page.until(`document.querySelectorAll('thead th').length === ${TARGETS.length + 1} && !${inert}`);
+  assert.deepEqual(await page.run(`[${chosen}, document.getElementById('targets-error').innerText]`), [TARGETS.length, '']);
+  assert.match(await text(page, '.counts'), new RegExp(`1 skill × ${TARGETS.length} platforms = ${TARGETS.length} conversions`));
+  // The last choice can also be taken away by itself, and given back.
+  await press(page, 'Clear all');
+  await page.run(`document.querySelector('input[value=pi]').click()`);
+  await page.until(`${heads} === 'Skill,Pi' && !${inert}`);
+  assert.match(await text(page, '.counts'), /1 skill × 1 platform = 1 conversion\s/);
   // Smaller details are made when somebody opens them.
   assert.equal(await page.run(`document.querySelectorAll('details .notes li').length`), 0);
   await page.run(`document.querySelector('#examples button').click()`);
@@ -365,7 +379,7 @@ test('a link fills in the form and starts nothing', { skip }, async t => {
   await page.until(`document.querySelector('.message')`);
   await new Promise(resolve => setTimeout(resolve, 200));
   assert.deepEqual([github.requests.length, await page.run(`document.getElementById('source').value`), await page.run(`[...document.querySelectorAll('input[name=target]:checked')].map(i => i.value).join()`)], [0, 'o/r', 'pi']);
-  await press(page, 'Check it');
+  await press(page, 'Analyse & Convert');
   await page.until(`document.querySelector('#detail')`);
   clean(page);
 });
@@ -384,9 +398,11 @@ test('it fits a phone, follows the system colours, and can be used without a mou
   }
   // The names in the picture at the top are never cut in two, at any width.
   const sized = await visit(null), cut = [];
+  const overlapping = `(() => { const boxes = [...document.querySelectorAll('#form button, #form .chip, #form legend, #source')].filter(e => e.offsetParent).map(e => [e.innerText || e.id, e.getBoundingClientRect()]), found = []; for (const [i, [a, p]] of boxes.entries()) for (const [b, q] of boxes.slice(i + 1)) if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) found.push(a + ' / ' + b); return found; })()`;
   for (let width = 330; width <= 1300; width += 30) {
     await sized.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: width < 700 });
     if (!await sized.run(`document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.scene')].every(s => s.scrollWidth <= s.clientWidth && s.querySelector('code').scrollWidth <= s.querySelector('code').clientWidth)`)) cut.push(width);
+    assert.deepEqual(await sized.run(overlapping), [], `controls lie on each other at ${width}`);
   }
   assert.deepEqual(cut, []);
   const page = await visit(null);

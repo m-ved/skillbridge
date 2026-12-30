@@ -60,7 +60,7 @@ function button(text, name, onclick, options = {}) { return h('button', { type: 
 
 function setBusy(busy) {
   const go = $('go');
-  go.replaceChildren(...(busy ? [icon('stop'), 'Stop'] : ['Check']));
+  go.replaceChildren(...(busy ? [icon('stop'), 'Stop'] : ['Analyse & Convert']));
   go.classList.toggle('stop', busy);
   state.busy = busy;
 }
@@ -68,17 +68,13 @@ function setBusy(busy) {
 function buildForm() {
   $('examples').append(...EXAMPLES.map(({ label: text, source, title }) => button(text, null, () => { $('source').value = source ?? ''; check(source); }, { class: 'quiet', title, 'aria-pressed': 'false' })));
   $('targets').append(...ORDER.map(target => h('label', { class: 'chip', title: `Folder ${PLATFORMS[target].skillDirs.project}` },
-    h('input', { type: 'checkbox', name: 'target', value: target, checked: state.targets.has(target), onchange: event => {
-      if (event.target.checked) state.targets.add(target); else state.targets.delete(target);
-      // Without any agent there is no result, and an old one would be left standing.
-      const none = !state.targets.size;
-      if (none) { state.targets.add(target); event.target.checked = true; }
-      $('targets-error').textContent = none ? 'At least one agent has to stay chosen.' : '';
-      if (!none) targetsChanged();
-    } }), h('span', {}, icon('check'), label(target)))));
+    h('input', { type: 'checkbox', name: 'target', value: target, checked: state.targets.has(target), onchange: event => { if (event.target.checked) state.targets.add(target); else state.targets.delete(target); targetsChanged(); } }), h('span', {}, icon('check'), label(target)))));
+  const choose = list => { state.targets = new Set(list); for (const input of document.querySelectorAll('input[name=target]')) input.checked = state.targets.has(input.value); targetsChanged(); };
+  $('choose').append(button('Select all', null, () => choose(ORDER), { class: 'link', 'aria-label': 'Select all platforms' }), button('Clear all', null, () => choose([]), { class: 'link', 'aria-label': 'Clear all platforms' }));
   $('form').addEventListener('submit', event => {
     event.preventDefault();
     if (state.busy) return stop();
+    if (!chosen().length) { targetsChanged(); return document.querySelector('input[name=target]').focus(); }
     const source = $('source').value.trim();
     if (!source) return fieldError('Enter a repository, or choose an example.');
     check(source);
@@ -121,9 +117,11 @@ function showProgress() {
 /** Check a source. Null stands for the example in the page. `quietly` is for the first look, which nobody asked for. */
 async function check(source, { quietly = false } = {}) {
   fieldError('');
+  if (!chosen().length) return targetsChanged();
   EXAMPLES.forEach((example, i) => $('examples').children[i].setAttribute('aria-pressed', String(example.source === source)));
   const run = ++state.run, started = performance.now(), targets = chosen();
   $('results').inert = false;
+  $('results').classList.remove('stale');
   Object.assign(state, { source, data: null, skill: null, target: null, filter: '', review: false, files: null });
   setBusy(true);
   const onProgress = showProgress();
@@ -141,6 +139,11 @@ async function check(source, { quietly = false } = {}) {
 function stop() { engine.stop(); }
 
 async function targetsChanged() {
+  const none = !chosen().length;
+  $('targets-error').textContent = none ? 'Choose at least one platform.' : '';
+  // Without a choice there is no result that fits, so the old one cannot be used.
+  $('results').classList.toggle('stale', none && !!state.data);
+  if (none) { if (state.data) { state.run++; $('results').inert = true; } return; }
   if (!state.data) return;
   const run = ++state.run;
   // What is shown belongs to the former choice, so it cannot be used until the new one is there.
@@ -241,7 +244,7 @@ function showResult(data) {
   state.skills = [...report.skills.filter(needs), ...report.skills.filter(s => !needs(s))];
   if (!state.skills.some(s => s.name === state.skill)) state.skill = state.skills[0]?.name ?? null;
   if (!report.targets.includes(state.target)) state.target = [...(state.skills.find(s => s.name === state.skill)?.outputs ?? [])].sort((a, b) => telling(b) - telling(a))[0]?.target ?? report.targets[0];
-  say(`${count(report.summary.skills, 'skill')}: ${report.summary.ready} ready, ${report.summary.review} to review`);
+  say(`${count(report.summary.skills, 'skill')}, ${count(report.summary.ready + report.summary.review, 'conversion')}: ${report.summary.ready} ready, ${report.summary.review} to review`);
   $('results').removeAttribute('aria-busy');
   $('results').replaceChildren(h('div', { class: 'stack' }, overview(data), h('div', { id: 'detail', class: 'card' })));
   if (state.skill) showDetail(); else $('detail').remove();
@@ -287,7 +290,7 @@ function overview({ report, refusal }) {
   return h('div', { class: 'card' },
     h('div', { class: 'section-head' },
       h('div', {}, h('h2', {}, heading), h('p', { class: 'muted' }, origin),
-        h('p', { class: 'counts' }, h('span', {}, h('b', {}, summary.skills), summary.skills === 1 ? ' skill' : ' skills'), h('span', { class: 'dot ok' }, icon('check'), `${summary.ready} ready`), summary.review > 0 && h('span', { class: 'dot warn' }, icon('alert'), `${summary.review} to review`), summary.failed > 0 && h('span', { class: 'dot bad' }, icon('alert'), `${summary.failed} not converted`), h('span', { id: 'updating', class: 'muted' }))),
+        h('p', { class: 'counts' }, h('span', {}, `${count(summary.skills, 'skill')} × ${count(report.targets.length, 'platform')} = `, h('b', {}, count(total, 'conversion'))), h('span', { class: 'dot ok' }, icon('check'), `${summary.ready} ready`), summary.review > 0 && h('span', { class: 'dot warn' }, icon('alert'), `${summary.review} to review`), summary.failed > 0 && h('span', { class: 'dot bad' }, icon('alert'), `${count(summary.failed, 'skill')} not converted`), h('span', { id: 'updating', class: 'muted' }))),
       h('div', { class: 'actions' }, total > 0 && !refusal && button('Download all (ZIP)', 'download', event => download(event.currentTarget)), text && button('Copy command', 'copy', event => copy(text, event.currentTarget)), !isExample && button('Copy link', 'link', event => copy(location.href, event.currentTarget)))),
     bar, tools, total > 0 && cue,
     refusal && note('alert', `There is no ZIP for this result. ${clip(refusal.message)}${refusal.code === 'output' ? ' Choose fewer agents or a smaller folder.' : ''}`),
@@ -444,7 +447,7 @@ narrow.addEventListener('change', () => compare($('files')));
 const prefilled = recall();
 buildForm();
 if (prefilled) {
-  $('results').replaceChildren(h('div', { class: 'card message calm' }, icon('info'), h('div', {}, h('h2', {}, 'Ready to check'), h('p', {}, 'This link filled in the form. Nothing has been loaded yet.'), h('div', { class: 'actions' }, button('Check it', 'play', () => $('form').requestSubmit())))));
+  $('results').replaceChildren(h('div', { class: 'card message calm' }, icon('info'), h('div', {}, h('h2', {}, 'Ready to check'), h('p', {}, 'This link filled in the form. Nothing has been loaded yet.'), h('div', { class: 'actions' }, button('Analyse & Convert', null, () => $('form').requestSubmit())))));
 } else {
   check(null, { quietly: true });
 }
