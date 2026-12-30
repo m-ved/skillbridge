@@ -6,7 +6,7 @@ For whoever continues this work, human or agent. Update it in the same commit as
 
 ## Where things stand
 
-- **In progress on `benchmark/behaviour`, not merged:** the behaviour pilot was reworked in several rounds with Codex as the reviewer, see [docs/pilot.md](docs/pilot.md). The graders of sentences pass and fail only wording that they know, and leave the rest to a person. That is a review of the code, not a result: no live run has been made, and the maintainer has not approved one. On that branch the agents were checked again: 146 checks passed, 63 starts, each after a canary of 12 claims, with Antigravity CLI 1.6.5.
+- The behaviour pilot was reworked in several rounds with Codex as the reviewer, see [docs/pilot.md](docs/pilot.md). The graders of sentences pass and fail only wording that they know, and leave the rest to a person. This was a review of the code, not a result: no live run has been made, and the maintainer has not approved one.
 - The compiler reads a folder or a pinned GitHub commit and writes skills for nine targets. The flow is in [docs/architecture.md](docs/architecture.md).
 - `writeExport` could be made to write outside its output folder by a program that passed malformed values. Codex reported it; it is fixed, see [decision 12](docs/decisions.md).
 - Converted skills were checked in seven agents against a fake model: which skills and tools they offer, and what they do with the text. Only Cursor is missing. On macOS the system keeps the agents from everything but the fake model, and a canary proves that before every start, under the rules of that start. How a real model behaves was not checked anywhere. See [docs/compatibility.md](docs/compatibility.md).
@@ -35,9 +35,9 @@ On macOS with Node.js 26.15.1. CI does not cover these, because the agents are n
 
 | Check | Result |
 | --- | --- |
-| `npm run verify:hosts` with enforced isolation | 146 checks passed, none failed; 63 starts, each after a complete canary of 11 claims; every known load-time mechanism ran in its own control; in Claude Code 2.1.358, Codex 0.180.0, OpenCode 1.17.11, Antigravity CLI 1.6.4, Gemini CLI 0.74.1, GitHub Copilot CLI 1.0.129 and Pi 1.12.0 |
+| `npm run verify:hosts` with enforced isolation | 146 checks passed, none failed; 63 starts, each after a complete canary of 12 claims; every known load-time mechanism ran in its own control; in Claude Code 2.1.358, Codex 0.180.0, OpenCode 1.17.11, Antigravity CLI 1.6.5, Gemini CLI 0.74.1, GitHub Copilot CLI 1.0.129 and Pi 1.12.0 |
 | 1,573 public skills for nine targets | 14,157 outputs; every edit to the instructions is a recorded rename or a form that reads the same; nothing in them runs while loading |
-| `npm run pilot`, dry run in the real Codex with scripted replies | six good performances passed, six bad ones failed |
+| `npm run pilot`, dry run in the real Codex with scripted replies | nine good performances passed, nine bad ones failed |
 | `skills-ref` on universal output | 680 of 680 valid |
 
 The last three agents were installed with `npm --prefix` into a temporary folder, not on the system.
