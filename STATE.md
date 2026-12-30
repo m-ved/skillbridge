@@ -6,7 +6,7 @@ For whoever continues this work, human or agent. Update it in the same commit as
 
 ## Where things stand
 
-- **In progress on `benchmark/behaviour`, not merged:** the behaviour pilot was reworked after two reviews by Codex, see [docs/pilot.md](docs/pilot.md). The fixes for its second review have not been reviewed again. No live run has been made or approved. On that branch the agents were checked again: 146 checks passed, 63 starts, each after a canary of 12 claims, with Antigravity CLI 1.6.5.
+- **In progress on `benchmark/behaviour`, not merged:** the behaviour pilot was reworked in five rounds with Codex as the reviewer, see [docs/pilot.md](docs/pilot.md). At `49e0012` it found nothing more that stands against stage 1, with a new key and a spending limit at the provider. That is a review of the code, not a result: no live run has been made, and the maintainer has not approved one. On that branch the agents were checked again: 146 checks passed, 63 starts, each after a canary of 12 claims, with Antigravity CLI 1.6.5.
 - The compiler reads a folder or a pinned GitHub commit and writes skills for nine targets. The flow is in [docs/architecture.md](docs/architecture.md).
 - `writeExport` could be made to write outside its output folder by a program that passed malformed values. Codex reported it; it is fixed, see [decision 12](docs/decisions.md).
 - Converted skills were checked in seven agents against a fake model: which skills and tools they offer, and what they do with the text. Only Cursor is missing. On macOS the system keeps the agents from everything but the fake model, and a canary proves that before every start, under the rules of that start. How a real model behaves was not checked anywhere. See [docs/compatibility.md](docs/compatibility.md).
