@@ -16,17 +16,17 @@ For whoever continues this work, human or agent. Update it in the same commit as
 
 ### Verified in CI on 2026-12-30
 
-[Run 52665697341](https://github.com/m-ved/skillbridge/actions/runs/52665697341), commit `c5c2c47`. Each job also ran `npm audit`, the syntax check, and a conversion with the packed and installed package.
+[Run 52669071625](https://github.com/m-ved/skillbridge/actions/runs/52669071625), commit `6ab10c1`. Each job also ran `npm audit`, the syntax check, and a conversion with the packed and installed package.
 
 | System | Node.js | Passed | Failed | Skipped |
 | --- | --- | --- | --- | --- |
-| Ubuntu | 20.20.2 | 198 | 0 | 1 |
-| Ubuntu | 22.24.0 | 198 | 0 | 1 |
-| Ubuntu | 24.24.0 | 198 | 0 | 1 |
-| macOS | 24.24.0 | 198 | 0 | 1 |
-| Windows | 24.24.0 | 198 | 0 | 1 |
+| Ubuntu | 20.20.2 | 219 | 0 | 4 |
+| Ubuntu | 22.24.0 | 219 | 0 | 4 |
+| Ubuntu | 24.24.0 | 219 | 0 | 4 |
+| macOS | 24.24.0 | 222 | 0 | 1 |
+| Windows | 24.24.0 | 219 | 0 | 4 |
 
-Two tests exclude each other, so every system skips one: that the enforced isolation holds (macOS), and that its absence is reported (the others). For later commits, see the checks on the pull request.
+Four tests need the enforced isolation of macOS and are skipped elsewhere. One test checks that its absence is reported, and is skipped on macOS. On the macOS runner, one of the holes that the tests cut, the one into the keychain, is left out. For later commits, see the checks on the pull request.
 
 ### Verified by hand on 2026-12-30
 
