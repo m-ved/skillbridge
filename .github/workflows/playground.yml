@@ -22,6 +22,8 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
+      # The comparison is skipped on a computer without a browser. Not here.
+      - run: google-chrome --version
       - run: npm run check
       # With the comparison between the page and the command line in a real browser.
       - run: npm test

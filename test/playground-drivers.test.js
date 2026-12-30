@@ -69,6 +69,19 @@ for (const name of ['safari', 'firefox']) {
     t.diagnostic(page.version);
     const result = async () => JSON.parse(await page.until(`document.getElementById('result')?.textContent`, 60_000)), ask = (file, data) => page.go(`${site.url}${file}.html#${encodeURIComponent(JSON.stringify(data))}`);
 
+    // For a person to look at. The driver of Safari returns empty pictures on some
+    // computers, even of the simplest page, so the screen is photographed as well.
+    async function picture(what) {
+      if (!shots) return;
+      await page.screenshot(path.join(shots, `${name}-${what}.png`));
+      if (name === 'safari') execFileSync('screencapture', ['-x', path.join(shots, `${name}-${what}-screen.png`)]);
+    }
+    if (shots) {
+      await write(dist, { 'plain.html': '<!doctype html><title>plain</title><h1>A plain page</h1>' });
+      await page.go(`${site.url}plain.html`);
+      await picture('plain');
+    }
+
     await t.test('byte for byte', async t => {
       const sources = Object.keys(repositories), targets = [...TARGETS];
       await ask('probe', { sources, targets });
@@ -93,7 +106,7 @@ for (const name of ['safari', 'firefox']) {
       await page.until(ready);
       assert.equal(await text('.counts'), '2 skills × 3 platforms = 6 conversions 5 ready 1 to review');
       assert.match(await text('#detail'), /Only when I ask" is kept.*allow_implicit_invocation: false/);
-      if (shots) await page.screenshot(path.join(shots, `${name}-first.png`));
+      await picture('first');
       await page.run(`document.getElementById('source').value = 'o/difficult'; document.getElementById('form').requestSubmit();`);
       await page.until(`document.querySelector('#results h2')?.innerText === 'o/difficult' && ${ready}`);
       assert.match(await text('.counts'), /^2 skills × 3 platforms = 6 conversions .* 1 skill not converted$/);
@@ -103,7 +116,7 @@ for (const name of ['safari', 'firefox']) {
       await page.until(`document.querySelector('.diff.split')`);
       await press('Whole file');
       await page.until(`document.querySelectorAll('.diff.split tr').length > 12`);
-      if (shots) await page.screenshot(path.join(shots, `${name}-repository.png`));
+      await picture('repository');
       await press('Clear all');
       assert.deepEqual([await page.run(`return document.getElementById('results').inert`), await text('#targets-error')], [true, 'Choose at least one platform.']);
       await press('Select all');
@@ -126,7 +139,7 @@ for (const name of ['safari', 'firefox']) {
           assert.equal(await page.run('return getComputedStyle(document.body).backgroundColor'), colour);
         }
         assert.deepEqual(await page.run(`const boxes = [...document.querySelectorAll('#form button, #form .chip, #form legend, #source')].map(e => [e.innerText || e.id, e.getBoundingClientRect()]), found = document.documentElement.scrollWidth > innerWidth ? ['the page is too wide'] : []; for (const [i, [a, p]] of boxes.entries()) for (const [b, q] of boxes.slice(i + 1)) if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) found.push(a + ' / ' + b); return found;`), [], String(width));
-        if (shots) await page.screenshot(path.join(shots, `${name}-${width}.png`));
+        await picture(width);
       }
     });
 
