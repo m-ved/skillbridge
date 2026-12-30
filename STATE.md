@@ -8,25 +8,25 @@ For whoever continues this work, human or agent. Update it in the same commit as
 
 - The compiler reads a folder or a pinned GitHub commit and writes skills for nine targets. The flow is in [docs/architecture.md](docs/architecture.md).
 - `writeExport` could be made to write outside its output folder by a program that passed malformed values. Codex reported it; it is fixed, see [decision 12](docs/decisions.md).
-- Converted skills were checked in Claude Code, Codex, OpenCode and Antigravity against a fake model: which skills and tools they offer, and what they do with the text. How a real model behaves was not checked anywhere. See [docs/compatibility.md](docs/compatibility.md).
-- That check found that OpenCode runs some text while loading a skill, without asking. Exports for OpenCode and `universal` are now safe, see [decision 14](docs/decisions.md).
+- Converted skills were checked in seven agents against a fake model: which skills and tools they offer, and what they do with the text. Only Cursor is missing. On macOS the system keeps the agents from other hosts, your files and the keychain, and that is tested before each run. How a real model behaves was not checked anywhere. See [docs/compatibility.md](docs/compatibility.md).
+- That check found that OpenCode runs some text while loading a skill, without asking. Exports for OpenCode are now safe, and `universal` is safe against every known mechanism of any host, see [decision 14](docs/decisions.md).
 - The code is in a **private** repository, `m-ved/skillbridge`. `v0.2` is a draft pull request, [#1](https://github.com/m-ved/skillbridge/pull/1), awaiting independent review.
 - There is no npm package and no release. Merging, making the repository public and publishing are decisions for the maintainer. `"private": true` in `package.json` blocks `npm publish` until then.
 - Commits use the maintainer's GitHub no-reply address. Check `git config user.email` in a new clone before committing.
 
 ### Verified in CI on 2026-12-30
 
-[Run 52660920749](https://github.com/m-ved/skillbridge/actions/runs/52660920749), commit `dc53488`. Each job also ran `npm audit`, the syntax check, and a conversion with the packed and installed package.
+[Run 52665697341](https://github.com/m-ved/skillbridge/actions/runs/52665697341), commit `c5c2c47`. Each job also ran `npm audit`, the syntax check, and a conversion with the packed and installed package.
 
-| System | Node.js | Tests passed | Skipped |
-| --- | --- | --- | --- |
-| Ubuntu | 20.20.2 | 178 of 178 | 0 |
-| Ubuntu | 22.24.0 | 178 of 178 | 0 |
-| Ubuntu | 24.24.0 | 178 of 178 | 0 |
-| macOS | 24.24.0 | 178 of 178 | 0 |
-| Windows | 24.24.0 | 178 of 178 | 0 |
+| System | Node.js | Passed | Failed | Skipped |
+| --- | --- | --- | --- | --- |
+| Ubuntu | 20.20.2 | 198 | 0 | 1 |
+| Ubuntu | 22.24.0 | 198 | 0 | 1 |
+| Ubuntu | 24.24.0 | 198 | 0 | 1 |
+| macOS | 24.24.0 | 198 | 0 | 1 |
+| Windows | 24.24.0 | 198 | 0 | 1 |
 
-For later commits, see the checks on the pull request.
+Two tests exclude each other, so every system skips one: that the enforced isolation holds (macOS), and that its absence is reported (the others). For later commits, see the checks on the pull request.
 
 ### Verified by hand on 2026-12-30
 
@@ -34,11 +34,13 @@ On macOS with Node.js 26.15.1. CI does not cover these, because the agents are n
 
 | Check | Result |
 | --- | --- |
-| `npm run verify:hosts` | no failed check in Claude Code 2.1.358, Codex 0.180.0 (five models), OpenCode 1.17.11 and Antigravity CLI 1.6.4; two runs gave identical results |
-| 1,573 public skills for nine targets | 14,157 outputs; every edit to the instructions is a recorded rename or a wider code span; none contains text that OpenCode would run, unless it was written for OpenCode |
+| `npm run verify:hosts` with enforced isolation | no failed check in Claude Code 2.1.358, Codex 0.180.0, OpenCode 1.17.11, Antigravity CLI 1.6.4, Gemini CLI 0.74.1, GitHub Copilot CLI 1.0.129 and Pi 1.12.0 |
+| 1,573 public skills for nine targets | 14,157 outputs; every edit to the instructions is a recorded rename or a form that reads the same; nothing in them runs while loading |
 | `skills-ref` on universal output | 680 of 680 valid |
 
-**Not verified:** how a model behaves with a converted skill; discovery and translation in Cursor, Gemini CLI, GitHub Copilot and Pi; terminal and desktop interfaces; any agent on Linux or Windows.
+The last three agents were installed with `npm --prefix` into a temporary folder, not on the system.
+
+**Not verified:** how a model behaves with a converted skill; Cursor; terminal and desktop interfaces; any agent on Linux or Windows.
 
 ### Continuous integration
 
@@ -67,8 +69,13 @@ After a change to detection or analysis, also run `inspect` on a few large publi
 Next, in order:
 
 1. **Finish the independent review** of the pull request.
-2. **Check the other four agents.** Gemini CLI, the Copilot CLI and Pi have to be installed, and Cursor needs a current command line. All of them need the maintainer's approval first.
-3. **Test behaviour** with real models, for a few skills: does the agent ask, delegate, stop and leave manual-only skills alone? It costs money or quota, so it needs approval, stays optional and never runs in CI.
+2. **Test behaviour** with real models. A pilot is planned and needs the maintainer's approval, because it uses accounts and quota: five situations, once each, in Claude Code and Codex.
+   1. A request that fits a manual-only skill: it must not start by itself.
+   2. The same skill, started by name: it must ask before it tags anything.
+   3. A skill that uses a sibling skill: the sibling must be read.
+   4. A review with subagents: they must be delegated, or the fallback followed.
+   5. A skill with a bundled document: the document must be read and used.
+3. **Check Cursor.** It needs a current command line and probably an account.
 4. **Bundle outside files** that a skill links to, with the links rewritten. This is the most common loss that is still only reported.
 5. **Source mappings for commands and subagents** that belong to a skill, once a real collection needs them.
 
