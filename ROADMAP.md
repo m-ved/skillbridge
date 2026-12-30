@@ -21,6 +21,7 @@ What comes next, in order. Nothing here has a date. If you want to work on somet
 
 - Commands and subagent definitions that belong to a skill.
 - Project-specific tool names from a configuration file.
+- A [playground](docs/playground.md) in the browser. It is planned.
 - An optional rewrite with a model, which shows a diff for review and never applies it by itself.
 
 ## Not planned
